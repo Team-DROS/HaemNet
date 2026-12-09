@@ -1,25 +1,25 @@
-fastapi==0.165.0
-uvicorn[standard]==0.54.0
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
 pydantic==2.14.4
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 python-dotenv==1.2.4
 neo4j==5.28.8
 redis==5.3.1
-boto3==1.44.9
-pymongo==4.20.1
-httpx==0.28.1
+boto3==1.44.19
+pymongo==4.20.2
+httpx==0.29.0
 websockets==13.1
 langgraph==0.6.11
 langchain-core==0.3.86
 python-multipart==0.0.34
-twilio==9.13.0
+twilio==9.14.0
 PyJWT==2.15.1
 bcrypt==4.3.0
-sentry-sdk==2.75.0
+sentry-sdk==2.77.0
 tenacity==8.5.0
 # audioop was removed from the standard library in Python 3.13
 audioop-lts==0.2.2; python_version >= "3.13"
 pytest==8.4.2
 pytest-asyncio==0.26.0
-fakeredis==2.40.0
-moto[s3]==5.2.5
+fakeredis==2.41.0
+moto[s3]==5.2.6

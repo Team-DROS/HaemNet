@@ -11,9 +11,14 @@ prepares it for Cloudflare Pages.
 
 1. In the Cloudflare dashboard open Workers & Pages, create a Pages project and connect this GitHub repository.
 2. Settings: framework preset **None**, root directory `frontend/website`, build command `python3 build_cloudflare.py`, build output directory `dist`.
-3. Add the custom domain under Custom domains. A domain from any registrar works: point its nameservers to Cloudflare.
-4. Optional and free: Cloudflare Email Routing can forward `contact@your-domain` to the team's inboxes.
-5. Submit `/sitemap.xml` in Google Search Console.
+3. Optional while there is no custom domain: the build fills in the site and dashboard addresses itself
+   (`https://haemnet.pages.dev` and `https://haemnet-dashboard.onrender.com`). To change them, add the
+   variables `SITE_URL` and `DASHBOARD_URL` under Settings > Variables and secrets, then redeploy.
+   They are used for canonical links, the social preview image, `sitemap.xml`, `robots.txt` and the
+   "Register your hospital" buttons.
+4. Add the custom domain under Custom domains. A domain from any registrar works: point its nameservers to Cloudflare.
+5. Optional and free: Cloudflare Email Routing can forward `contact@your-domain` to the team's inboxes.
+6. Submit `/sitemap.xml` in Google Search Console.
 
 Cloudflare serves `about.html` at `/about` and uses `404.html` for missing pages. The security policy in
 `build_cloudflare.py` allows scripts only from the site itself and Cloudflare Turnstile, so adding any other
@@ -27,6 +32,12 @@ cd frontend/website/dist && python3 -m http.server 8080
 ```
 
 Open `http://localhost:8080/index.html`. Extensionless URLs such as `/about` need Cloudflare, or open `/about.html`.
+
+## When you own the domain
+
+The pages are written for `https://haemnet.in` and `https://app.haemnet.in`. Once both exist (the website on
+Cloudflare Pages, the dashboard on Render), set `SITE_URL=https://haemnet.in` and
+`DASHBOARD_URL=https://app.haemnet.in` in the Pages project and redeploy. Nothing else needs editing.
 
 ## Before launch
 

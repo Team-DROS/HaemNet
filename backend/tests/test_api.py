@@ -1,5 +1,7 @@
 """HTTP and WebSocket behaviour with the database replaced by FakeStore."""
 
+from datetime import datetime, timedelta, timezone
+
 import bcrypt
 import pytest
 
@@ -437,7 +439,9 @@ def test_history_reports_outcomes_without_donor_details(client, store, auth_head
     assert [rows[k]["status"] for k in "abcd"] == ["fulfilled", "partial", "closed", "active"]
     assert rows["a"]["contacted"] == 22 and rows["a"]["first_accept_at"].endswith("+00:00")
     assert "donors" not in rows["a"] and "phone" not in res.text
-    assert store.history_since < "2026-09-21"
+    # The store is asked for exactly the last 90 days, whatever today's date is.
+    since = datetime.fromisoformat(store.history_since)
+    assert abs(datetime.now(timezone.utc) - timedelta(days=90) - since) < timedelta(minutes=1)
 
 
 def test_history_range_is_bounded(client, store, auth_headers):

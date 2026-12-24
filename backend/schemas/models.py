@@ -108,7 +108,7 @@ class DispatchRequest(BaseModel):
     blood_group: str = Field(..., min_length=1, description="Required blood group, e.g. 'O-'")
     urgency: Urgency = Field(..., description="Urgency level of the request")
     coordinates: Coordinates
-    address: Optional[str] = Field(None, description="Text address of the hospital")
+    address: Optional[str] = Field(None, description="Ward or delivery location shown to donors; never used to search")
     patient_name: Optional[str] = Field(None, description="Name of the patient")
     units: int = Field(1, ge=1, le=20, description="Units of blood required")
 

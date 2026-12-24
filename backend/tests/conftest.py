@@ -289,3 +289,10 @@ def _reset_call_retries():
     from backend.services import call_retry
 
     call_retry.reset_for_tests()
+
+
+@pytest.fixture(autouse=True)
+def _reset_hospital_locations():
+    from backend.services import hospital_location
+
+    hospital_location.reset_for_tests()

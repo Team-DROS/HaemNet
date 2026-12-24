@@ -13,7 +13,6 @@ from backend.api.dependencies import approved_hospital
 from backend.api.websockets import manager
 from backend.db_services import (
     db_eligible_counts_by_group,
-    db_get_hospital_by_id,
     update_donation_date,
 )
 from backend.dispatch_store import dispatch_store
@@ -28,7 +27,7 @@ from backend.schemas.models import (
 from backend.services import hospital_platform as hp
 from backend.services.call_guard import release_daily_quota, reserve_daily_quota
 from backend.services.dispatching import plan_dispatch
-from backend.services.geocoding import geocode_address
+from backend.services.hospital_location import hospital_coordinates
 
 logger = logging.getLogger(__name__)
 
@@ -239,7 +238,6 @@ async def dispatch_history(
 # ── GET /api/network/availability ─────────────────────────────────
 
 BLOOD_GROUPS = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"]
-_hospital_coords_cache: Dict[str, tuple] = {}
 
 
 @router.get("/network/availability")
@@ -251,22 +249,10 @@ async def network_availability(
     Eligible donors per blood group within ``radius_km`` of this hospital,
     using the same cooldown rule as dispatch matching.
 
-    Hospital coordinates come from geocoding the hospital's registered
-    location once and caching it for the life of the process.
+    Searches from the hospital's registered address, as a dispatch does.
     """
     radius_km = max(1.0, min(radius_km, 50.0))
-    coords = _hospital_coords_cache.get(hospital_id)
-    if coords is None:
-        hospital = await db_get_hospital_by_id(hospital_id)
-        location = dict(hospital).get("location") if hospital else None
-        if location:
-            coords = await geocode_address(location)
-        if not coords:
-            raise HTTPException(
-                status_code=422,
-                detail="Hospital location could not be geocoded; update the hospital address.",
-            )
-        _hospital_coords_cache[hospital_id] = coords
+    coords = await hospital_coordinates(hospital_id)
 
     counts = await db_eligible_counts_by_group(coords[0], coords[1], radius_km=radius_km)
     groups = {group: int(counts.get(group, 0)) for group in BLOOD_GROUPS}

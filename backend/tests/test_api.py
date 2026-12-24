@@ -5,8 +5,10 @@ import pytest
 
 from backend.api import auth, dispatches
 from backend.api.websockets import DashboardConnectionManager
+from backend.config import settings
 from backend.schemas.models import CallStatus, DonorStatusUpdate
 from backend.services import dispatching as planning
+from backend.services import hospital_location
 from backend.tests.conftest import HOSPITAL, donor, donor_headers, matched_donor
 
 # ── auth ──────────────────────────────────────────────────────────
@@ -304,8 +306,6 @@ async def test_slow_dashboard_socket_does_not_block_others(monkeypatch):
 
 
 def test_availability_returns_every_group_with_zero_fill(client, auth_headers, monkeypatch):
-    dispatches._hospital_coords_cache.clear()
-
     async def fake_hospital(hospital_id):
         return {"id": hospital_id, "location": "Greams Road, Chennai"}
 
@@ -316,8 +316,8 @@ def test_availability_returns_every_group_with_zero_fill(client, auth_headers, m
         assert (lat, lng) == (13.06, 80.25)
         return {"O-": 12, "B+": 38}
 
-    monkeypatch.setattr(dispatches, "db_get_hospital_by_id", fake_hospital)
-    monkeypatch.setattr(dispatches, "geocode_address", fake_geocode)
+    monkeypatch.setattr(hospital_location, "db_get_hospital_by_id", fake_hospital)
+    monkeypatch.setattr(hospital_location, "geocode_address", fake_geocode)
     monkeypatch.setattr(dispatches, "db_eligible_counts_by_group", fake_counts)
 
     body = client.get("/api/network/availability", headers=auth_headers).json()
@@ -326,7 +326,62 @@ def test_availability_returns_every_group_with_zero_fill(client, auth_headers, m
 
 
 def test_availability_explains_ungeocodable_location(client, auth_headers, monkeypatch):
-    dispatches._hospital_coords_cache.clear()
+    async def fake_hospital(hospital_id):
+        return {"id": hospital_id, "location": "???"}
+
+    async def fake_geocode(address):
+        return None
+
+    monkeypatch.setattr(hospital_location, "db_get_hospital_by_id", fake_hospital)
+    monkeypatch.setattr(hospital_location, "geocode_address", fake_geocode)
+    res = client.get("/api/network/availability", headers=auth_headers)
+    assert res.status_code == 422
+
+
+def _ward_request():
+    """What the dashboard sends: no position, and a ward typed by staff."""
+    return {
+        "hospital_id": HOSPITAL,
+        "blood_group": "O-",
+        "urgency": "critical",
+        "coordinates": {"lat": 0, "lng": 0},
+        "address": "Trauma Bay 2, Block A",
+        "units": 1,
+    }
+
+
+def test_dispatch_searches_from_the_registered_address_not_the_ward(client, auth_headers, monkeypatch):
+    geocoded, searched, captured = [], [], {}
+
+    async def fake_hospital(hospital_id):
+        return {"id": hospital_id, "location": "Greams Road, Chennai"}
+
+    async def fake_geocode(address):
+        geocoded.append(address)
+        return (13.06, 80.25)
+
+    async def fake_find(blood_group, lat, lng):
+        searched.append((lat, lng))
+        return [matched_donor()]
+
+    async def fake_run(dispatch_id, state):
+        captured.update(state)
+
+    monkeypatch.setattr(hospital_location, "db_get_hospital_by_id", fake_hospital)
+    monkeypatch.setattr(hospital_location, "geocode_address", fake_geocode)
+    monkeypatch.setattr(planning, "find_eligible_donors", fake_find)
+    monkeypatch.setattr(dispatches, "run_dispatch_graph", fake_run)
+
+    res = client.post("/api/dispatch", headers=auth_headers, json=_ward_request())
+    assert res.status_code == 200 and res.json()["donors_matched"] == 1
+    assert geocoded == ["Greams Road, Chennai"] and searched == [(13.06, 80.25)]
+    # Donors are sent to the hospital's position and still see the ward.
+    assert (captured["lat"], captured["lng"]) == (13.06, 80.25)
+    assert captured["address"] == "Trauma Bay 2, Block A"
+
+
+def test_dispatch_reports_an_address_that_cannot_be_located(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(settings, "max_dispatches_per_hospital_day", 1)
 
     async def fake_hospital(hospital_id):
         return {"id": hospital_id, "location": "???"}
@@ -334,10 +389,15 @@ def test_availability_explains_ungeocodable_location(client, auth_headers, monke
     async def fake_geocode(address):
         return None
 
-    monkeypatch.setattr(dispatches, "db_get_hospital_by_id", fake_hospital)
-    monkeypatch.setattr(dispatches, "geocode_address", fake_geocode)
-    res = client.get("/api/network/availability", headers=auth_headers)
-    assert res.status_code == 422
+    async def must_not_search(**kwargs):
+        raise AssertionError("searched without a location")
+
+    monkeypatch.setattr(hospital_location, "db_get_hospital_by_id", fake_hospital)
+    monkeypatch.setattr(hospital_location, "geocode_address", fake_geocode)
+    monkeypatch.setattr(planning, "find_eligible_donors", must_not_search)
+    for _ in range(2):  # a failed request does not use up the daily quota
+        res = client.post("/api/dispatch", headers=auth_headers, json=_ward_request())
+        assert res.status_code == 422 and "registered address" in res.json()["detail"]
 
 
 # ── server-side history ───────────────────────────────────────────

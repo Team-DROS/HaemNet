@@ -15,7 +15,7 @@ from backend.orchestration.graph import DispatchState, donor_call_states
 from backend.schemas.models import DispatchRequest
 from backend.services.blood_groups import request_groups
 from backend.services.call_guard import cap_donors
-from backend.services.geocoding import geocode_address
+from backend.services.hospital_location import hospital_coordinates
 
 
 @dataclass(frozen=True)
@@ -32,10 +32,9 @@ async def plan_dispatch(request: DispatchRequest, hospital_id: str) -> PlannedDi
     created_at = datetime.now(timezone.utc).isoformat()
 
     lat, lng = request.coordinates.lat, request.coordinates.lng
-    if lat == 0.0 and lng == 0.0 and request.address:
-        coords = await geocode_address(request.address)
-        if coords:
-            lat, lng = coords
+    if lat == 0.0 and lng == 0.0:
+        # The dashboard sends no position. `request.address` is a ward, not a place to search from.
+        lat, lng = await hospital_coordinates(hospital_id)
 
     # Every compatible group concurrently ("All positive" is four lookups).
     per_group = await asyncio.gather(

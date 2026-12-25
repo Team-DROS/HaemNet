@@ -18,8 +18,9 @@ typecheck:  ## Type check the backend (mypy)
 test:  ## Run the backend tests
 	python -m pytest backend/tests -q
 
-website:  ## Check the public website's links
+website:  ## Check the public website's links and enquiry form
 	python frontend/website/check_links.py
+	node --test frontend/website/tests/contact.test.js
 
 check: lint typecheck test website  ## Everything CI runs for the backend and website
 	ruff format --check backend

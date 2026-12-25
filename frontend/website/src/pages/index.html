@@ -1,56 +1,358 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HaemNet | Find blood donors fast for your hospital</title>
-<meta name="description" content="HaemNet helps verified hospitals reach nearby blood donors in minutes with automated calls in English, Hindi and Tamil.">
+<title>Blood donor calling system for hospitals in India | HaemNet</title>
+<meta name="description" content="When blood runs short, HaemNet phones up to 50 matching donors near your hospital at the same time, in English, Hindi or Tamil, and shows your blood bank who is coming.">
 <link rel="canonical" href="https://haemnet.in">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="manifest" href="/assets/site.webmanifest">
-<meta name="theme-color" content="#b3202a">
+<meta name="theme-color" content="#fffdf8">
 <meta property="og:type" content="website">
+<meta property="og:locale" content="en_IN">
 <meta property="og:site_name" content="HaemNet">
-<meta property="og:title" content="HaemNet | Find blood donors fast for your hospital">
-<meta property="og:description" content="HaemNet helps verified hospitals reach nearby blood donors in minutes with automated calls in English, Hindi and Tamil.">
+<meta property="og:title" content="When blood runs short, every donor nearby gets a call">
+<meta property="og:description" content="When blood runs short, HaemNet phones up to 50 matching donors near your hospital at the same time, in English, Hindi or Tamil, and shows your blood bank who is coming.">
 <meta property="og:url" content="https://haemnet.in">
 <meta property="og:image" content="https://haemnet.in/assets/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="HaemNet: a street around a hospital, with donors in the houses nearby answering their phones">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://haemnet.in/assets/og-image.png">
+<link rel="preload" href="/assets/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/home.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Organization",
+   "@id": "https://haemnet.in/#organization",
+   "name": "HaemNet",
+   "url": "https://haemnet.in",
+   "logo": "https://haemnet.in/assets/favicon-512.png",
+   "email": "haemnetai@gmail.com",
+   "description": "HaemNet connects hospitals in India with nearby registered blood donors.",
+   "areaServed": {
+    "@type": "Country",
+    "name": "India"
+   }
+  },
+  {
+   "@type": "WebSite",
+   "@id": "https://haemnet.in/#website",
+   "url": "https://haemnet.in",
+   "name": "HaemNet",
+   "inLanguage": "en-IN",
+   "publisher": {
+    "@id": "https://haemnet.in/#organization"
+   }
+  },
+  {
+   "@type": "Service",
+   "name": "Emergency blood donor calling for hospitals",
+   "serviceType": "Blood donor outreach",
+   "description": "When blood runs short, HaemNet phones up to 50 matching donors near your hospital at the same time, in English, Hindi or Tamil, and shows your blood bank who is coming.",
+   "provider": {
+    "@id": "https://haemnet.in/#organization"
+   },
+   "areaServed": {
+    "@type": "Country",
+    "name": "India"
+   },
+   "audience": {
+    "@type": "Audience",
+    "audienceType": "Hospitals and blood banks"
+   }
+  },
+  {
+   "@type": "FAQPage",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Who can send a request?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Only hospitals we have approved. We check your official email, registration details and documents before your account can call a single donor, and we can suspend an account that is misused."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does HaemNet screen donors or test blood?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. Screening, grouping, cross-matching and the final decision on whether someone can donate stay with your blood centre, exactly as they are now. HaemNet gets willing donors to your door."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What if there are not enough donors near us?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "You will know before an emergency. Your dashboard shows how many donors of each group are registered and available within 10 km. If nobody matches a request, it tells you straight away so you can turn to your other sources."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What happens when a donor does not pick up?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Busy and unanswered calls are tried once more after about three minutes. When our Android app for donors is released, they will be able to answer there too."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What do our staff see about a donor?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Name, blood group, language, approximate distance and their answer. Phone numbers are never shown on the dashboard."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is there a record of who did what?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. Every request is logged with the login that raised it and the one that closed it. Give each staff member their own login, and remove it the day they leave."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How is personal data handled?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "We follow the Digital Personal Data Protection Act, 2023. Donors agree to automated calls when they join and can pause or leave whenever they like. Our privacy policy lists what we collect and who processes it."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What do we have to install?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Nothing. The dashboard runs in the browser on the computers and phones your blood bank already uses."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What does it cost?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Tell us about your hospital using the form below and we will talk through pricing with you."
+     }
+    }
+   ]
+  }
+ ]
+}
+</script>
 </head>
-<body>
+<body class="home">
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header"><div class="wrap bar">
-<a class="brand" href="/"><img src="/assets/favicon.svg" alt="" width="28" height="28"><span>HaemNet</span></a>
+<a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="24" height="31"><span>HaemNet</span></a>
 <input type="checkbox" id="menu-toggle" class="menu-toggle" aria-label="Toggle menu">
 <label for="menu-toggle" class="menu-btn" aria-hidden="true">Menu</label>
-<nav class="nav" aria-label="Main"><a href="/" aria-current="page">Home</a><a href="/how-it-works">How it works</a><a href="/for-hospitals">For hospitals</a><a href="/for-donors">For donors</a><a href="/about">About</a><a href="/contact">Contact</a></nav>
+<nav class="nav" aria-label="Main"><a href="/" aria-current="page">Home</a><a href="/how-it-works">How it works</a><a href="/for-hospitals">For hospitals</a><a href="/for-donors">For donors</a><a href="/about">About</a><a href="/contact">Contact</a><a class="sign-in" href="https://app.haemnet.in">Hospital sign in</a></nav>
 </div></header>
 <main id="main">
 
-<section class="hero"><div class="wrap">
-<h1>Find blood donors in minutes, not hours</h1>
-<p class="lead">HaemNet lets a verified hospital request a blood group and instantly reaches matching donors nearby with an automated call in their own language.</p>
-<div class="cta"><a class="btn primary" href="https://app.haemnet.in/register">Register your hospital</a><a class="btn" href="/for-donors">Download donor app</a></div>
-</div></section>
-<section class="wrap grid3">
-<article class="card"><h2>1. Hospital raises a request</h2><p>Staff choose the blood group, units and urgency, then confirm before anything is sent.</p></article>
-<article class="card"><h2>2. Nearby donors are called</h2><p>Donors within range who are likely to be eligible get a call in English, Hindi or Tamil.</p></article>
-<article class="card"><h2>3. Responses arrive live</h2><p>Accepted and declined replies appear on the hospital dashboard as they happen.</p></article>
+<section class="opening">
+  <div class="wrap pitch">
+    <h1>When blood runs short, every donor nearby gets a call</h1>
+    <p>HaemNet phones up to 50 matching donors within 10&nbsp;km of your hospital, all together, and shows your blood bank who is on the way.</p>
+    <div class="cta"><a class="btn primary" href="#talk">Request a demo</a><a class="btn" href="https://app.haemnet.in/register">Register your hospital</a></div>
+  </div>
+  <div class="street">
+    <img class="scene" src="/assets/art/street.svg" width="1600" height="650" alt="A street around a hospital with a blood centre. In the houses nearby, people are answering their phones, and donors are arriving by scooter and auto-rickshaw.">
+    <img class="ambulance" src="/assets/art/ambulance.svg" width="178" height="108" alt="">
+    <img class="scooter" src="/assets/art/scooter.svg" width="114" height="126" alt="">
+    <img class="auto" src="/assets/art/auto.svg" width="150" height="114" alt="">
+    <p class="say say-hi" lang="hi" aria-hidden="true">हाँ, आ रहा हूँ</p>
+    <p class="say say-ta" lang="ta" aria-hidden="true">ஆம், வருகிறேன்</p>
+    <p class="say say-en" aria-hidden="true">Yes, I’m coming</p>
+  </div>
 </section>
-<section class="wrap band"><h2>Built for the people on both sides</h2>
-<div class="grid2"><div><h3>Hospitals</h3><p>One place to raise requests, watch donor responses and keep a history of every request.</p><p><a href="/for-hospitals">See how hospitals use HaemNet</a></p></div>
-<div><h3>Donors</h3><p>Opt in once, set your location and availability, and respond only when a hospital near you needs your blood group.</p><p><a href="/for-donors">See how donors use HaemNet</a></p></div></div>
-<p class="note">HaemNet helps find donors. It does not replace medical cross-matching, screening or a hospital's own eligibility checks.</p></section>
+
+<section class="night part" aria-labelledby="compare-title">
+  <div class="wrap">
+    <div class="intro">
+      <h2 id="compare-title">With a phone list, the last donor hears about it far too late</h2>
+      <p>Someone in your blood bank dials, waits, explains and dials again. Try it with the size of your own list.</p>
+    </div>
+    <form class="dial" id="estimate">
+      <div><label for="donors">Donors to call <output id="donors-out" for="donors">20</output></label>
+      <input id="donors" type="range" min="5" max="50" step="1" value="20"></div>
+      <div><label for="minutes">Minutes per call <output id="minutes-out" for="minutes">2</output></label>
+      <input id="minutes" type="range" min="1" max="5" step="1" value="2"></div>
+    </form>
+    <div class="race">
+      <div>
+        <h3>One caller</h3>
+        <p>One phone rings</p>
+        <svg id="one-caller" class="flats" aria-hidden="true"></svg>
+        <p class="total"><b id="by-hand">40 min</b> until the last donor has been asked</p>
+      </div>
+      <div class="fast">
+        <h3>HaemNet</h3>
+        <p id="together-note">All 20 phones ring</p>
+        <svg id="together" class="flats" aria-hidden="true"></svg>
+        <p class="total"><b id="by-haemnet">2 sec</b> until every phone has been dialled</p>
+      </div>
+    </div>
+    <p class="fine">HaemNet starts up to 10 calls a second. How soon donors answer is up to them.</p>
+  </div>
+</section>
+
+<section class="voice part" aria-labelledby="voice-title">
+  <div class="wrap">
+    <div class="intro">
+      <h2 id="voice-title">Every yes is checked twice, in the donor’s own language</h2>
+      <p>A patient can’t wait on a maybe. Silence, a dropped line or an unclear answer is never counted as a yes. Donors who confirm are sent directions to your hospital.</p>
+    </div>
+    <div class="calls-row">
+      <div class="call" lang="en">
+        <h3><img src="/assets/art/donor-1.svg" alt="" width="80" height="80" loading="lazy">English</h3>
+        <p>Can you come to the hospital immediately?</p>
+        <p class="donor">Yes, I can.</p>
+        <p>Just to confirm: do you agree to come to the hospital now to donate blood?</p>
+        <p class="donor">Yes, I’m coming.</p>
+      </div>
+      <div class="call" lang="hi">
+        <h3><img src="/assets/art/donor-2.svg" alt="" width="80" height="80" loading="lazy">हिन्दी</h3>
+        <p>क्या आप तुरंत अस्पताल आ सकते हैं?</p>
+        <p class="donor">हाँ, आ सकता हूँ।</p>
+        <p>पक्का करने के लिए: क्या आप रक्तदान के लिए अभी अस्पताल आने को तैयार हैं?</p>
+        <p class="donor">हाँ, मैं आ रहा हूँ।</p>
+      </div>
+      <div class="call" lang="ta">
+        <h3><img src="/assets/art/donor-3.svg" alt="" width="80" height="80" loading="lazy">தமிழ்</h3>
+        <p>உடனடியாக மருத்துவமனைக்கு வர முடியுமா?</p>
+        <p class="donor">முடியும்.</p>
+        <p>உறுதிப்படுத்த: இரத்த தானம் செய்ய இப்போது மருத்துவமனைக்கு வர சம்மதிக்கிறீர்களா?</p>
+        <p class="donor">ஆம், வருகிறேன்.</p>
+      </div>
+    </div>
+    <p class="fine">Part of a typical call. The wording is translated live, so it can vary a little.</p>
+  </div>
+</section>
+
+<section class="desk part" aria-labelledby="desk-title">
+  <div class="wrap">
+    <div class="intro"><h2 id="desk-title">Your blood bank watches it happen on one screen</h2></div>
+    <ol class="rail">
+      <li><img src="/assets/art/bag-empty.svg" width="240" height="376" alt="" loading="lazy"><div>
+        <h3>Raise the request</h3>
+        <p class="units">0 of 2 units</p>
+        <p>Choose the group, units and urgency. You see how many donors will be called before you confirm.</p></div></li>
+      <li><img src="/assets/art/bag-half.svg" width="240" height="376" alt="" loading="lazy"><div>
+        <h3>See who is coming</h3>
+        <p class="units">1 of 2 units</p>
+        <p>Answers appear as donors give them, with distance and travel time. No tally on paper, no ringing round again.</p></div></li>
+      <li><img src="/assets/art/bag-full.svg" width="240" height="376" alt="" loading="lazy"><div>
+        <h3>Record the donation</h3>
+        <p class="units">2 of 2 units</p>
+        <p>The request closes when you have what you asked for, and those donors are left alone while they recover.</p></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="answers part" aria-labelledby="answers-title">
+  <div class="wrap">
+    <div class="intro">
+      <h2 id="answers-title">Questions your medical superintendent will ask</h2>
+      <p>Something else on your mind? <a href="#talk">Ask us directly.</a></p>
+    </div>
+    <div>
+      <details open>
+        <summary>Who can send a request?</summary>
+        <p>Only hospitals we have approved. We check your official email, registration details and documents before your account can call a single donor, and we can suspend an account that is misused.</p>
+      </details>
+      <details>
+        <summary>Does HaemNet screen donors or test blood?</summary>
+        <p>No. Screening, grouping, cross-matching and the final decision on whether someone can donate stay with your blood centre, exactly as they are now. HaemNet gets willing donors to your door.</p>
+      </details>
+      <details>
+        <summary>What if there are not enough donors near us?</summary>
+        <p>You will know before an emergency. Your dashboard shows how many donors of each group are registered and available within 10 km. If nobody matches a request, it tells you straight away so you can turn to your other sources.</p>
+      </details>
+      <details>
+        <summary>What happens when a donor does not pick up?</summary>
+        <p>Busy and unanswered calls are tried once more after about three minutes. When our Android app for donors is released, they will be able to answer there too.</p>
+      </details>
+      <details>
+        <summary>What do our staff see about a donor?</summary>
+        <p>Name, blood group, language, approximate distance and their answer. Phone numbers are never shown on the dashboard.</p>
+      </details>
+      <details>
+        <summary>Is there a record of who did what?</summary>
+        <p>Yes. Every request is logged with the login that raised it and the one that closed it. Give each staff member their own login, and remove it the day they leave.</p>
+      </details>
+      <details>
+        <summary>How is personal data handled?</summary>
+        <p>We follow the Digital Personal Data Protection Act, 2023. Donors agree to automated calls when they join and can pause or leave whenever they like. Our <a href="/privacy">privacy policy</a> lists what we collect and who processes it.</p>
+      </details>
+      <details>
+        <summary>What do we have to install?</summary>
+        <p>Nothing. The dashboard runs in the browser on the computers and phones your blood bank already uses.</p>
+      </details>
+      <details>
+        <summary>What does it cost?</summary>
+        <p>Tell us about your hospital <a href="#talk">using the form below</a> and we will talk through pricing with you.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="start part" aria-labelledby="start-title">
+  <div class="wrap">
+    <h2 id="start-title">This way to your first request</h2>
+    <ol class="sign">
+      <li><h3>Register</h3><p>Hospital name, address, official email, and your HFR ID or state registration number.</p></li>
+      <li><h3>Upload documents</h3><p>Your registration certificate, plus your blood centre licence if you store blood.</p></li>
+      <li><h3>We review them</h3><p>Usually one to two working days. We email you the decision.</p></li>
+      <li><h3>You’re ready</h3><p>Add logins for your team and check donor numbers near you before you need them.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="talk part" id="talk" aria-labelledby="talk-title">
+  <div class="wrap">
+    <div class="intro">
+      <h2 id="talk-title">Nobody should die waiting for blood that someone nearby would gladly give</h2>
+      <p>That is why we built HaemNet. Tell us about your hospital and we will show you how it would work for your blood bank.</p>
+      <p>We usually reply within two working days. You can also write to <a href="mailto:haemnetai@gmail.com">haemnetai@gmail.com</a>.</p>
+      <p class="limits">For a patient who needs blood right now, contact your nearest blood centre. This form is not monitored for emergencies.</p>
+      <img class="place" src="/assets/art/hospital.svg" width="370" height="510" alt="" loading="lazy">
+    </div>
+    <form class="form" id="contact-form" action="mailto:haemnetai@gmail.com" method="post" enctype="text/plain">
+      <div><label for="f-name">Your name</label><input id="f-name" name="name" required maxlength="120" autocomplete="name"></div>
+      <div><label for="f-hospital">Hospital</label><input id="f-hospital" name="hospital" data-detail="Hospital" required maxlength="160" autocomplete="organization"></div>
+      <div><label for="f-email">Work email</label><input id="f-email" name="email" type="email" required maxlength="200" autocomplete="email"></div>
+      <div><label for="f-city">City</label><input id="f-city" name="city" data-detail="City" required maxlength="80" autocomplete="address-level2"></div>
+      <div class="wide"><label for="f-phone">Phone (optional)</label><input id="f-phone" name="phone" type="tel" data-detail="Phone" maxlength="20" autocomplete="tel"></div>
+      <div class="wide"><label for="f-message">Anything we should know? (optional)</label><textarea id="f-message" name="message" rows="3" maxlength="2000"></textarea></div>
+      <div id="contact-bot" class="wide"></div>
+      <button class="btn primary wide" type="submit">Request a demo</button>
+      <p id="contact-status" class="wide" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</section>
+
+<section class="donor-strip"><div class="wrap"><p>Want to give blood when a hospital near you needs it? <a href="/for-donors">Join as a donor</a></p><img src="/assets/art/scooter.svg" width="114" height="126" alt="" loading="lazy"></div></section>
 
 </main>
-<div class="sticky-cta"><a class="btn primary" href="https://app.haemnet.in/register">Register your hospital</a></div>
+<div class="sticky-cta"><a class="btn primary" href="#talk">Request a demo</a></div>
 <footer class="site-footer"><div class="wrap foot">
 <div><strong>HaemNet</strong><p>Finding blood donors for hospitals, faster.</p><p><a href="mailto:haemnetai@gmail.com">haemnetai@gmail.com</a></p></div>
 <nav aria-label="Footer"><a href="/for-hospitals">For hospitals</a><a href="/for-donors">For donors</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms</a><a href="/delete-account">Delete your account</a><a href="/contact">Contact</a></nav>
 </div></footer>
+<script src="/assets/site-config.js"></script>
+<script src="/assets/contact.js"></script>
+<script src="/assets/home.js"></script>
 </body>
 </html>

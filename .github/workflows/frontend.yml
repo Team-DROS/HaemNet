@@ -63,3 +63,4 @@ jobs:
         with:
           python-version: "3.11"
       - run: python frontend/website/check_links.py
+      - run: node --test frontend/website/tests/contact.test.js

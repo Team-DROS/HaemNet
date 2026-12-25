@@ -1,39 +1,139 @@
-:root{--bg:#fff;--fg:#1d1d1f;--muted:#55555c;--brand:#b3202a;--brand-fg:#fff;--card:#fff5f5;--line:#e6dcdc}
-@media (prefers-color-scheme:dark){:root{--bg:#161214;--fg:#f3eeee;--muted:#c2b8b9;--brand:#e0525c;--brand-fg:#1b0b0d;--card:#241a1c;--line:#3a2d2f}}
-*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-a{color:var(--brand)}a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,label:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
-.wrap{max-width:960px;margin:0 auto;padding:0 20px}
-.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--bg);padding:8px;z-index:10}
-.site-header{border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
-.bar{display:flex;align-items:center;justify-content:space-between;min-height:60px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:20px;text-decoration:none;color:var(--fg)}
-.nav a{margin-left:16px;text-decoration:none;color:var(--muted)}.nav a[aria-current=page],.nav a:hover{color:var(--brand)}
-.menu-toggle,.menu-btn{display:none}
-.hero{background:var(--card);padding:64px 0}
-h1{font-size:clamp(30px,5vw,46px);line-height:1.15;margin:0 0 16px}h2{font-size:22px;margin:28px 0 8px}
-.lead{font-size:20px;color:var(--muted);max-width:640px}
-.cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
-.btn{display:inline-block;padding:12px 20px;border:2px solid var(--brand);border-radius:8px;text-decoration:none;font-weight:600;color:var(--brand);background:transparent;cursor:pointer;font:inherit;font-weight:600}
-.btn.primary{background:var(--brand);color:var(--brand-fg)}
-.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;padding:48px 20px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}.card h2{margin-top:0;font-size:19px}
-.band{padding-bottom:56px}.note{color:var(--muted);font-size:15px;border-left:3px solid var(--brand);padding-left:12px;margin-top:24px}
-.prose{padding-top:40px;padding-bottom:56px;max-width:760px}.meta{color:var(--muted);font-size:15px}.center{text-align:center}
-.steps{padding-left:20px}.steps li{margin-bottom:8px}
-.form{display:grid;gap:8px;max-width:520px;margin-top:24px}.form input,.form textarea{padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--bg);color:var(--fg)}
-.site-footer{border-top:1px solid var(--line);padding:32px 0;color:var(--muted);font-size:15px}.foot{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}.foot nav{display:grid;gap:4px}
-@media (max-width:720px){
-.grid3,.grid2{grid-template-columns:1fr}
-.menu-btn{display:block;padding:8px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
-.nav{display:none;width:100%;padding-bottom:12px}.nav a{display:block;margin:0;padding:10px 0}
-.menu-toggle:checked~.nav{display:block}.menu-toggle{position:absolute;opacity:0;width:1px;height:1px}
-.menu-toggle:focus-visible~.menu-btn{outline:3px solid var(--brand)}
-.cta .btn{flex:1 1 100%;text-align:center}}
-.sticky-cta{display:none}
-@media (max-width:720px){.sticky-cta{display:block;position:fixed;left:0;right:0;bottom:0;padding:10px 16px;background:var(--bg);border-top:1px solid var(--line);z-index:6}.sticky-cta .btn{display:block;text-align:center}body{padding-bottom:70px}}
-/* The sticky bar repeats the hero button, so where the browser supports scroll-driven
-   animation it fades in only after the first screen has scrolled away. Other browsers
-   keep showing it, as before. */
-@keyframes sticky-in{from{opacity:0;transform:translateY(100%);pointer-events:none}to{opacity:1;transform:none;pointer-events:auto}}
-@supports (animation-timeline:scroll()){@media (max-width:720px){.sticky-cta{animation:sticky-in linear both;animation-timeline:scroll(root block);animation-range:300px 500px}}}
+/* HaemNet public site: shared styles.
+   Green is the colour of operating-theatre linen. Yellow, pink and blue are the label colours
+   Indian blood centres use for groups A, B and O. Red is blood, and the main action. */
+@font-face { font-family: "Anek"; src: url("/assets/fonts/anek-latin.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+@font-face { font-family: "Anek"; src: url("/assets/fonts/anek-tamil.woff2") format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0B82-0BFA, U+200C-200D; }
+
+:root {
+  color-scheme: light;
+  --paper: #fffdf8;
+  --ink: #12302d;
+  --soft: #46615d;
+  --green: #0b4a45;
+  --green-mid: #0f6059;
+  --green-soft: #b9d6ce;
+  --mint: #d9ece6;
+  --line: #cfe0da;
+  --red: #c8202f;
+  --red-dark: #a81526;
+  --yellow: #f7c948;
+  --yellow-soft: #fdeebf;
+  --pink-soft: #fbdce4;
+  --blue: #6cabe4;
+  --blue-soft: #d6e8f8;
+  --road: #3c4f4c;
+  --font: "Anek", "Nirmala UI", "Kohinoor Devanagari", "Noto Sans Devanagari", system-ui, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 90px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.125rem/1.55 var(--font); }
+h1, h2, h3 { font-weight: 700; text-wrap: balance; }
+h1 { margin: 0 0 14px; font-size: clamp(2.5rem, 5vw, 3.75rem); line-height: 1; letter-spacing: -0.015em; }
+h2 { margin: 40px 0 8px; font-size: 1.75rem; line-height: 1.12; }
+h3 { margin: 22px 0 6px; font-size: 1.35rem; line-height: 1.2; }
+img, svg { max-width: 100%; }
+img { height: auto; }
+a { color: var(--red-dark); text-decoration-thickness: 1.5px; text-underline-offset: 0.16em; }
+:focus-visible { outline: 3px solid #1f6fb5; outline-offset: 3px; border-radius: 6px; }
+
+.wrap { max-width: 1200px; margin-inline: auto; padding-inline: clamp(20px, 4vw, 40px); }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 8px; top: 8px; padding: 8px 12px; background: var(--paper); z-index: 10; }
+
+/* Header */
+.site-header { position: sticky; top: 0; z-index: 5; background: var(--paper); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 72px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font-size: 1.65rem; font-weight: 700; line-height: 1; text-decoration: none; }
+.nav { display: flex; align-items: center; gap: 26px; }
+.nav a { color: var(--ink); text-decoration: none; }
+.nav a:hover { color: var(--red-dark); }
+.nav a[aria-current="page"] { font-weight: 700; box-shadow: 0 3px 0 var(--red); }
+.nav .sign-in { padding: 7px 18px 5px; border: 2px solid var(--green); border-radius: 99px; font-weight: 600; }
+.nav .sign-in:hover { background: var(--green); color: #fff; }
+.menu-toggle, .menu-btn { display: none; }
+
+/* Buttons */
+.cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+.btn { display: inline-block; padding: 13px 26px 10px; border: 2px solid var(--green); border-radius: 99px; background: transparent; color: var(--green); font: 600 1.15rem/1.4 var(--font); text-align: center; text-decoration: none; cursor: pointer; }
+.btn:hover { background: var(--green); color: #fff; }
+.btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+.btn.primary:hover { background: var(--red-dark); border-color: var(--red-dark); }
+.btn:disabled { opacity: 0.6; cursor: progress; }
+
+/* Inner pages: a coloured top with a picture standing on the road */
+.page-top { background: var(--mint); border-bottom: 14px solid var(--road); }
+.page-top .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 56px; align-items: end; min-height: 250px; }
+.page-top .wrap > div { align-self: center; padding-block: 48px; }
+.page-top img { display: block; height: 190px; width: auto; }
+.page-top .tall { height: 270px; margin-top: 28px; }
+.page-top .hang { align-self: center; margin-block: 28px; }
+.page-top h1 { margin-bottom: 0; }
+.page-top .lead { margin: 14px 0 0; }
+.lead { max-width: 34em; font-size: 1.3rem; line-height: 1.42; }
+.prose { padding-block: 32px 80px; }
+.prose > * { max-width: 760px; }
+.center > * { margin-inline: auto; }
+.prose li { margin-bottom: 8px; }
+.prose > h2:first-child { margin-top: 12px; }
+.meta, .note { color: var(--soft); }
+.center { padding-block: 72px 88px; text-align: center; }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li { position: relative; margin: 0; padding: 26px 0 26px 78px; border-top: 2px solid var(--line); counter-increment: step; }
+.steps li:first-child { border-top: 0; }
+.steps li::before { content: counter(step); position: absolute; left: 0; top: 24px; width: 50px; height: 50px; padding-top: 4px; border-radius: 50%; background: var(--yellow); font-size: 1.6rem; font-weight: 700; line-height: 48px; text-align: center; }
+.steps li:nth-child(3n + 2)::before { background: #f2a0b5; }
+.steps li:nth-child(3n)::before { background: var(--blue); }
+.steps h2 { margin: 0 0 4px; font-size: 1.5rem; }
+.steps p { margin: 0; }
+
+/* Forms */
+.form { display: grid; gap: 8px; max-width: 560px; margin-top: 24px; }
+.form label { font-weight: 600; }
+.form input, .form textarea { width: 100%; min-height: 50px; padding: 12px 14px 9px; border: 2px solid #86a29b; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; }
+.form input:focus, .form textarea:focus { border-color: var(--green); }
+.form textarea { resize: vertical; }
+
+/* Footer */
+.site-footer { padding-block: 44px; background: var(--green); color: var(--green-soft); }
+.site-footer strong { color: #fff; font-size: 1.65rem; }
+.site-footer a { color: #fff; }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 24px; }
+.foot nav { display: grid; grid-template-columns: repeat(2, auto); gap: 6px 40px; align-content: start; }
+.sticky-cta { display: none; }
+
+@media (max-width: 960px) {
+  .menu-btn { display: block; padding: 8px 18px 6px; border: 2px solid var(--green); border-radius: 99px; font-weight: 600; cursor: pointer; }
+  .menu-toggle { display: block; position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .menu-toggle:focus-visible ~ .menu-btn { outline: 3px solid #1f6fb5; outline-offset: 2px; }
+  .menu-toggle:checked ~ .nav { display: grid; justify-items: start; }
+  .nav { display: none; width: 100%; gap: 0; padding-bottom: 18px; }
+  .nav a { padding-block: 10px 8px; font-size: 1.2rem; }
+  .nav .sign-in { margin-top: 10px; }
+}
+@media (max-width: 640px) {
+  .page-top .wrap { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .page-top .wrap > div { padding-block: 36px 0; }
+  .page-top img, .page-top .tall { height: 150px; margin-top: 0; }
+  .page-top .hang { margin-block: 0 20px; }
+  .steps li { padding-left: 66px; }
+  .cta .btn { flex: 1 1 100%; }
+  .sticky-cta { display: block; position: fixed; inset: auto 0 0; z-index: 6; padding: 10px 16px; background: var(--paper); box-shadow: 0 -1px 0 var(--line); }
+  .sticky-cta .btn { display: block; }
+  .site-footer { padding-bottom: 116px; }
+}
+
+/* The phone bar repeats the first button, so it appears only once that has scrolled away
+   (browsers without scroll-driven animation always show it). */
+@keyframes sticky-in {
+  from { transform: translateY(100%); visibility: hidden; }
+  to { transform: none; visibility: visible; }
+}
+@supports (animation-timeline: scroll()) {
+  @media (max-width: 640px) {
+    .sticky-cta { animation: sticky-in linear both; animation-timeline: scroll(root block); animation-range: 420px 520px; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

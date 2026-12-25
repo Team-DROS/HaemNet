@@ -80,10 +80,10 @@ def build(dist: Path = DIST, site_url: str | None = None, dashboard_url: str | N
     dist.mkdir(parents=True)
     pages = sorted((SRC / "pages").glob("*.html"))
     for page in [*pages, SRC / "404.html", SRC / "robots.txt", SRC / "sitemap.xml"]:
-        text = localise(page.read_text(), site_url, dashboard_url)
-        (dist / page.name).write_text(text)
+        text = localise(page.read_text(encoding="utf-8"), site_url, dashboard_url)
+        (dist / page.name).write_text(text, encoding="utf-8")
     shutil.copytree(SRC / "assets", dist / "assets")
-    (dist / "_headers").write_text(HEADERS)
+    (dist / "_headers").write_text(HEADERS, encoding="utf-8")
     return len(pages)
 
 

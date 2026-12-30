@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { COOLDOWN_DAYS, HEALTH_QUESTIONS, daysUntilEligible, evaluateAnswers } from '../components/eligibility.js';
+import { HEALTH_QUESTIONS, evaluateAnswers } from '../components/eligibility.js';
 
 const allSafe = Object.fromEntries(HEALTH_QUESTIONS.map((q) => [q.id, q.safe]));
 
@@ -29,14 +29,4 @@ test('each unsafe answer is reported in question order', () => {
 
 test('only yes and no count as answers', () => {
   assert.equal(evaluateAnswers({ ...allSafe, well: 'maybe' }).complete, false);
-});
-
-test('recovery window counts calendar days', () => {
-  const now = new Date(2026, 10, 25, 9, 0);
-  assert.equal(daysUntilEligible(null, now), 0);
-  assert.equal(daysUntilEligible('not a date', now), 0);
-  assert.equal(daysUntilEligible(new Date(2026, 10, 25, 23, 59), now), COOLDOWN_DAYS);
-  assert.equal(daysUntilEligible(new Date(2026, 10, 24, 23, 59), now), COOLDOWN_DAYS - 1);
-  assert.equal(daysUntilEligible(new Date(2026, 8, 30), now), 0); // 56 days earlier
-  assert.equal(daysUntilEligible(new Date(2026, 9, 1).toISOString(), now), 1);
 });

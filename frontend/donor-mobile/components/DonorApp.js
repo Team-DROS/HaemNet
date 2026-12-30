@@ -19,6 +19,9 @@ import {
 import { listenForAlerts, listenForAlertTaps, setUpAlerts } from './push';
 import { alertTarget, tokenUpdate } from './pushLogic';
 import { HEALTH_QUESTIONS, evaluateAnswers } from './eligibility';
+import { REFRESH_GAP_MS, endedMessage, isDue, newestPoint, tripToShow } from './tripSharing';
+import { isSending, listenForSharingEnd, sharingTrip, startSending, stopSending } from './tripTask';
+import { SEX_OPTIONS, cooldownDays, isSex, recoveryState, shouldAskSex } from './recovery';
 import { APP_LANGUAGES, DEFAULT_LANGUAGE, appLanguageForCall, isAppLanguage, makeT } from './i18n';
 
 const ThemeContext = createContext(null);
@@ -28,8 +31,6 @@ const I18nContext = createContext({
 });
 const LANGUAGE_KEY = '@haemnet_language';
 
-const COOLDOWN_DAYS = 56;
-const MS_IN_A_DAY = 24 * 60 * 60 * 1000;
 const POLL_MS = 15000;
 const WAKE_TIMEOUT_MS = REQUEST_TIMEOUT_MS; // Render free instances can take a minute to wake.
 
@@ -172,9 +173,12 @@ function DonorExperience({ theme, onToggleTheme }) {
   const [locationError, setLocationError] = useState('');
 
   const [lastDonatedDate, setLastDonatedDate] = useState(null);
-  const [daysRemaining, setDaysRemaining] = useState(0);
-  const [daysElapsed, setDaysElapsed] = useState(0);
-  const [progressPercent, setProgressPercent] = useState(100);
+  // Decides how long the donor rests between donations (recovery.js). null until they answer.
+  const [sex, setSex] = useState(null);
+  const [serverSex, setServerSex] = useState(undefined); // the server's answer: undefined until it replies
+  const [sexSkipped, setSexSkipped] = useState(false);
+  const [sexBusy, setSexBusy] = useState(false);
+  const [sexError, setSexError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
   // ─── DONATION LOG STATE ───
@@ -191,6 +195,14 @@ function DonorExperience({ theme, onToggleTheme }) {
   const [responding, setResponding] = useState(null); // dispatch_id being answered
   const [respondMsg, setRespondMsg] = useState('');
   const [activeTrip, setActiveTrip] = useState(null); // accepted request the donor is travelling to
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareMsg, setShareMsg] = useState('');
+  // Whether the donor agreed to the app updating their saved location when they open it.
+  // undefined until the server answers; servers that cannot do it never send the field.
+  const [locationUpdates, setLocationUpdates] = useState(undefined);
+  const [updatesSkipped, setUpdatesSkipped] = useState(false);
+  const [updatesBusy, setUpdatesBusy] = useState(false);
+  const [updatesError, setUpdatesError] = useState('');
   const [highlightId, setHighlightId] = useState(null); // request opened from a push alert
   // Health check shown on a request card before the donor can say yes.
   const [checkingId, setCheckingId] = useState(null);
@@ -208,9 +220,6 @@ function DonorExperience({ theme, onToggleTheme }) {
   // Intentionally keyed on the session only: reload the profile when the donor signs in, not on every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (isLoggedIn && currentUser) loadProfile(); }, [isLoggedIn, currentUser]);
-  // Recalculate only when the last donation date changes.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { calculateCooldown(); }, [lastDonatedDate]);
   useEffect(() => {
     // Ask the server whether sign-up needs a texted code. If it cannot be reached, assume not;
     // the server still enforces the rule and the error message tells the donor what to do.
@@ -345,6 +354,7 @@ function DonorExperience({ theme, onToggleTheme }) {
   const handleLogout = async (message) => {
     const session = userRef.current;
     if (session && typeof message !== 'string') forgetPushToken(session);
+    endSharing(session); // stops on this phone at once; signing out does not wait for the server
     if (session) AsyncStorage.removeItem(requestsKey(session.id)).catch(() => {});
     await clearSession();
     setIsLoggedIn(false);
@@ -357,6 +367,8 @@ function DonorExperience({ theme, onToggleTheme }) {
     setActiveTrip(null);
     setHighlightId(null);
     setRequestsSavedAt(null); setProfileUnreachable(false); setProfileFromPhone(false);
+    setSex(null); setServerSex(undefined); setSexSkipped(false); setSexError('');
+    setLocationUpdates(undefined); setUpdatesSkipped(false); setUpdatesError(''); setShareMsg('');
     setAuthNotice(typeof message === 'string' ? message : '');
   };
 
@@ -407,6 +419,7 @@ function DonorExperience({ theme, onToggleTheme }) {
   const getProfileKey = () => `@donor_profile_${currentUser.id}`;
   const getLogKey = () => `@donor_log_${currentUser.id}`;
   const getTripKey = () => `@donor_trip_${currentUser.id}`;
+  const hiddenTripKey = () => `@donor_trip_hidden_${userRef.current?.id}`;
   const requestsKey = (id) => `@donor_requests_${id}`;
 
   const loadProfile = async (isRefresh = false) => {
@@ -438,6 +451,7 @@ function DonorExperience({ theme, onToggleTheme }) {
         setAddress(profile.address || '');
         setLocationSource(profile.location_source || null);
         setProfilePic(profile.profilePic || null);
+        setSex(isSex(profile.sex) ? profile.sex : null);
         if (profile.last_donated_date) {
           setLastDonatedDate(new Date(profile.last_donated_date));
         }
@@ -449,7 +463,8 @@ function DonorExperience({ theme, onToggleTheme }) {
       }
 
       const savedTrip = await AsyncStorage.getItem(getTripKey());
-      setActiveTrip(savedTrip ? JSON.parse(savedTrip) : null);
+      const trip = savedTrip ? JSON.parse(savedTrip) : null;
+      setActiveTrip(trip ? { ...trip, sharing: await isSending(trip.dispatch_id) } : null);
 
       const savedLog = await AsyncStorage.getItem(getLogKey());
       let currentLog = savedLog ? JSON.parse(savedLog) : [];
@@ -465,6 +480,9 @@ function DonorExperience({ theme, onToggleTheme }) {
           setIsRegistered(true);
           setCallsOptOut(Boolean(backendProfile.calls_opt_out));
           setCallsPausedUntil(backendProfile.calls_paused_until || null);
+          setServerSex(backendProfile.sex);
+          setLocationUpdates(backendProfile.location_updates);
+          if (isSex(backendProfile.sex)) setSex(backendProfile.sex);
           setName(backendProfile.name || '');
           const serverGroup = backendProfile.blood_group || 'O+';
           if (BLOOD_GROUPS.includes(serverGroup) && serverGroup !== 'Others') {
@@ -498,14 +516,15 @@ function DonorExperience({ theme, onToggleTheme }) {
 
             // The trip that led to this donation is over.
             const tripRaw = await AsyncStorage.getItem(getTripKey());
-            const trip = tripRaw ? JSON.parse(tripRaw) : null;
+            const finished = tripRaw ? JSON.parse(tripRaw) : null;
             await AsyncStorage.removeItem(getTripKey());
             setActiveTrip(null);
+            await stopSending();
 
             const newLogEntry = {
               id: Date.now().toString(),
               date: backendProfile.last_donated_date,
-              hospital: trip?.hospital_name || 'HaemNet emergency dispatch',
+              hospital: finished?.hospital_name || 'HaemNet emergency dispatch',
               status: 'Completed',
             };
             currentLog = [newLogEntry, ...currentLog];
@@ -556,7 +575,7 @@ function DonorExperience({ theme, onToggleTheme }) {
     const profile = {
       name, phone: finalPhone, blood_group: finalBloodGroup, language,
       lat, lng, address, location_source: locationSource,
-      profilePic,
+      profilePic, sex,
       last_donated_date: lastDonatedDate ? lastDonatedDate.toISOString() : null,
     };
     try {
@@ -567,6 +586,7 @@ function DonorExperience({ theme, onToggleTheme }) {
         language: profile.language,
         lat: profile.lat,
         lng: profile.lng,
+        ...(isSex(sex) ? { sex } : {}),
         ...callsConsentField(isRegistered, callsConsent),
       });
       await AsyncStorage.setItem(getProfileKey(), JSON.stringify(profile));
@@ -576,6 +596,22 @@ function DonorExperience({ theme, onToggleTheme }) {
       setIsSaving(false);
       setRegError(t('reg.saveFailed', { reason: serverError(err, t('error.serverReturned', { status: err.response?.status })) }));
     }
+  };
+
+  // New donors: remember the answer and go on to the form, which sends it. Others: save it now.
+  const saveSex = async (value) => {
+    setSexError('');
+    if (!isRegistered) { setSex(value); return; }
+    setSexBusy(true);
+    try {
+      await api('post', '/api/donor/sex', { sex: value });
+      setSex(value); setServerSex(value);
+      const saved = await AsyncStorage.getItem(getProfileKey());
+      if (saved) await AsyncStorage.setItem(getProfileKey(), JSON.stringify({ ...JSON.parse(saved), sex: value }));
+    } catch (err) {
+      setSexError(t('sex.saveFailed', { reason: serverError(err, t('error.tryAgain')) }));
+    }
+    setSexBusy(false);
   };
 
   const toggleCalls = async () => {
@@ -605,10 +641,12 @@ function DonorExperience({ theme, onToggleTheme }) {
     try {
       await api('delete', `/api/donor/profile/${encodeURIComponent(withCountryCode(currentUser.id))}`);
 
-      await AsyncStorage.multiRemove([getProfileKey(), getLogKey(), getTripKey(), pushKey(currentUser.id), requestsKey(currentUser.id)]);
+      await stopSending(); // the server deleted the position with the profile
+      await AsyncStorage.multiRemove([getProfileKey(), getLogKey(), getTripKey(), hiddenTripKey(), pushKey(currentUser.id), requestsKey(currentUser.id)]);
       setName(''); setPhone(localDigits(currentUser.id)); setBloodGroup('O+'); setCustomBloodGroup(''); setLanguage('English');
       setLat(null); setLng(null); setAddress(''); setLocationSource(null);
       setProfilePic(null); setLastDonatedDate(null); setDonationLog([]); setActiveTrip(null); setRequests([]);
+      setSex(null); setServerSex(undefined); setLocationUpdates(undefined); setShareMsg('');
       setIsRegistered(false); setIsEditing(false);
       Alert.alert(t('delete.done'), t('delete.doneBody'));
     } catch (err) {
@@ -708,6 +746,7 @@ function DonorExperience({ theme, onToggleTheme }) {
       setHighlightId(target.action === 'show-request' ? target.dispatchId : null);
       scrollRef.current?.scrollTo?.({ y: 0, animated: true });
       fetchRef.current();
+      tripsRef.current();
     });
     const stopAlerts = listenForAlerts((notification) => { if (alertTarget(notification)) fetchRef.current(); });
     return () => { stopTaps(); stopAlerts(); };
@@ -728,7 +767,8 @@ function DonorExperience({ theme, onToggleTheme }) {
       setRequests((list) => list.filter((r) => r.dispatch_id !== req.dispatch_id));
       if (accept) {
         const trip = { ...req, eta_minutes: res.data.eta_minutes ?? req.eta_minutes, accepted_at: new Date().toISOString() };
-        setActiveTrip(trip);
+        setActiveTrip(trip); setShareMsg('');
+        await AsyncStorage.removeItem(hiddenTripKey());
         await AsyncStorage.setItem(getTripKey(), JSON.stringify(trip));
       } else {
         setRespondMsg(t('requests.declined'));
@@ -747,9 +787,169 @@ function DonorExperience({ theme, onToggleTheme }) {
   };
 
   const endTrip = async () => {
-    setActiveTrip(null);
+    const trip = activeTrip;
+    setActiveTrip(null); setShareMsg('');
     await AsyncStorage.removeItem(getTripKey());
+    if (trip) await AsyncStorage.setItem(hiddenTripKey(), trip.dispatch_id);
+    await endSharing();
   };
+
+  // ─── TRIP AND LIVE LOCATION ───
+  const tripRef = useRef(null);
+  tripRef.current = activeTrip;
+  const sharingChange = useRef(false); // sharing is being turned on or off right now
+
+  const showTrip = async (trip) => {
+    setActiveTrip(trip);
+    if (trip) await AsyncStorage.setItem(getTripKey(), JSON.stringify(trip));
+  };
+
+  // Stop on this phone first: that always works. Then tell the server, which stops showing the donor.
+  // Returns false if the server could not be told; it forgets the position by itself after 15 minutes.
+  const endSharing = async (session = userRef.current) => {
+    const dispatchId = await sharingTrip();
+    await stopSending();
+    if (!dispatchId) return true;
+    try {
+      await axios.post(`${SERVER_BASE_URL}/api/donor/trips/${encodeURIComponent(dispatchId)}/sharing`, { sharing: false },
+        { headers: { Authorization: `Bearer ${session?.token}` }, timeout: 10000 });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const startSharing = async () => {
+    const trip = activeTrip;
+    sharingChange.current = true;
+    setShareBusy(true); setShareMsg('');
+    try {
+      const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        if (canAskAgain === false) explainBlockedPermission(t, t('loc.offTitle'), t('share.needPermission'));
+        setShareMsg(t('share.needPermission'));
+        sharingChange.current = false; setShareBusy(false);
+        return;
+      }
+      await api('post', `/api/donor/trips/${encodeURIComponent(trip.dispatch_id)}/sharing`, { sharing: true });
+      try {
+        await startSending(trip.dispatch_id, {
+          title: t('share.notificationTitle', { hospital: trip.hospital_name }), body: t('share.notificationBody'),
+        });
+      } catch (err) {
+        // The phone refused, so the server must not think the donor is sharing.
+        await api('post', `/api/donor/trips/${encodeURIComponent(trip.dispatch_id)}/sharing`, { sharing: false }).catch(() => {});
+        throw err;
+      }
+      await showTrip({ ...trip, sharing: true });
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 409) await showTrip({ ...trip, sharing: false, ended: true });
+      else setShareMsg(t('share.failed'));
+    }
+    sharingChange.current = false; setShareBusy(false);
+  };
+
+  const stopSharing = async () => {
+    sharingChange.current = true;
+    setShareBusy(true);
+    const told = await endSharing();
+    if (tripRef.current) await showTrip({ ...tripRef.current, sharing: false });
+    setShareMsg(told ? t('share.stopped') : t('share.stoppedOffline'));
+    sharingChange.current = false; setShareBusy(false);
+  };
+
+  // Ask the server which trip the donor is on, so a yes given on the phone call shows here too.
+  const fetchTrips = async () => {
+    const session = userRef.current;
+    const before = tripRef.current?.dispatch_id;
+    if (!session || sharingChange.current) return;
+    let trips;
+    try {
+      trips = (await api('get', '/api/donor/trips')).data?.trips;
+    } catch {
+      return; // keep the trip saved on this phone
+    }
+    // Ignore an answer that is older than what the donor just did: signed out, said yes, or pressed share.
+    const outdated = () => userRef.current?.id !== session.id || tripRef.current?.dispatch_id !== before || sharingChange.current;
+    if (!Array.isArray(trips) || outdated()) return;
+    const hiddenId = await AsyncStorage.getItem(hiddenTripKey()).catch(() => null);
+    const trip = tripToShow({ trips, current: tripRef.current, hiddenId });
+    // Sharing counts only while this phone is sending: after the app was closed it starts off again.
+    const sending = trip ? await isSending(trip.dispatch_id) : false;
+    if (outdated()) return;
+    if (!sending) endSharing();
+    if (trip?.sharing && !sending) {
+      api('post', `/api/donor/trips/${encodeURIComponent(trip.dispatch_id)}/sharing`, { sharing: false }).catch(() => {});
+    }
+    await showTrip(trip ? { ...trip, sharing: sending } : null);
+  };
+  const tripsRef = useRef(fetchTrips);
+  tripsRef.current = fetchTrips;
+
+  useEffect(() => listenForSharingEnd((reason) => {
+    if (tripRef.current) setActiveTrip({ ...tripRef.current, sharing: false });
+    const key = endedMessage(reason);
+    if (key) setShareMsg(t(key));
+    if (reason === 'ended') tripsRef.current(); // the request may have closed
+  }), [t]);
+
+  // ─── SAVED LOCATION ───
+  const lastRefresh = useRef(0);
+  const refreshLocation = async (point) => {
+    if (!point && !isDue(lastRefresh.current, Date.now(), REFRESH_GAP_MS)) return;
+    try {
+      let found = point;
+      if (!found) {
+        // Never ask here: opening the app must not bring up a permission question.
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== 'granted') return;
+        found = newestPoint([await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })]);
+      }
+      if (!found) return;
+      await api('post', '/api/donor/location', found);
+      lastRefresh.current = Date.now();
+      const place = { lat: found.lat, lng: found.lng, address: `${found.lat.toFixed(6)}, ${found.lng.toFixed(6)}`, location_source: 'gps' };
+      setLat(place.lat); setLng(place.lng); setAddress(place.address); setLocationSource('gps');
+      const saved = await AsyncStorage.getItem(getProfileKey());
+      if (saved) await AsyncStorage.setItem(getProfileKey(), JSON.stringify({ ...JSON.parse(saved), ...place }));
+    } catch (err) {
+      if (err.response?.status === 409) setLocationUpdates(false); // turned off from another phone
+    }
+  };
+  const refreshRef = useRef(refreshLocation);
+  refreshRef.current = refreshLocation;
+
+  const chooseLocationUpdates = async (agreed) => {
+    setUpdatesBusy(true); setUpdatesError('');
+    try {
+      let point = null;
+      if (agreed) {
+        const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') {
+          if (canAskAgain === false) explainBlockedPermission(t, t('loc.offTitle'), t('loc.offBody'));
+          setUpdatesError(t('updates.needPermission'));
+          setUpdatesBusy(false);
+          return;
+        }
+        point = newestPoint([await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })]);
+      }
+      await api('post', '/api/donor/location/updates', { agreed });
+      setLocationUpdates(agreed); setUpdatesSkipped(true);
+      if (point) await refreshLocation(point);
+    } catch (err) {
+      setUpdatesError(t('updates.failed', { reason: serverError(err, t('error.tryAgain')) }));
+    }
+    setUpdatesBusy(false);
+  };
+
+  // Each time the app opens: the trip, and the saved location if the donor agreed.
+  useEffect(() => {
+    if (!donorPhone || isEditing) return undefined;
+    const open = () => { tripsRef.current(); if (locationUpdates) refreshRef.current(); };
+    open();
+    const sub = AppState.addEventListener('change', (next) => { if (next === 'active') open(); });
+    return () => sub.remove();
+  }, [donorPhone, isEditing, locationUpdates]);
 
   // ─── IMAGE PICKER ───
   const pickImage = async (useCamera = false) => {
@@ -854,28 +1054,8 @@ function DonorExperience({ theme, onToggleTheme }) {
   };
 
   // ─── COOLDOWN ───
-  const calculateCooldown = () => {
-    if (!lastDonatedDate) {
-      setDaysRemaining(0);
-      setDaysElapsed(COOLDOWN_DAYS);
-      setProgressPercent(100);
-      return;
-    }
-    const today = new Date();
-    const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const donationMidnight = new Date(lastDonatedDate.getFullYear(), lastDonatedDate.getMonth(), lastDonatedDate.getDate());
-    const diffDays = Math.floor((todayMidnight.getTime() - donationMidnight.getTime()) / MS_IN_A_DAY);
-    setDaysElapsed(diffDays);
-    setDaysRemaining(Math.max(0, COOLDOWN_DAYS - diffDays));
-    setProgressPercent(Math.max(0, Math.min(100, (diffDays / COOLDOWN_DAYS) * 100)));
-  };
-
-  const getNextEligibleDateText = () => {
-    if (!lastDonatedDate) return '';
-    const eligibleDate = new Date(lastDonatedDate.getTime());
-    eligibleDate.setDate(eligibleDate.getDate() + COOLDOWN_DAYS);
-    return t.date(eligibleDate);
-  };
+  const recovery = recoveryState(lastDonatedDate, sex);
+  const daysRemaining = recovery.remaining;
 
   // ─── RENDERERS ───
 
@@ -1062,6 +1242,9 @@ function DonorExperience({ theme, onToggleTheme }) {
   );
 
   const eligible = daysRemaining === 0;
+  const askSex = shouldAskSex({
+    isRegistered, sex, serverAnswer: serverSex, skipped: sexSkipped, hasRequests: requests.length > 0, onTrip: Boolean(activeTrip),
+  });
   const firstName = (name || '').trim().split(/\s+/)[0];
   const displayGroup = bloodGroup === 'Others' ? customBloodGroup : bloodGroup;
 
@@ -1100,6 +1283,8 @@ function DonorExperience({ theme, onToggleTheme }) {
           <Text style={s.cardDesc}>{t('offline.retryBody')}</Text>
           <PrimaryButton onPress={() => loadProfile()}>{t('offline.retry')}</PrimaryButton>
         </View>
+      ) : askSex && !isEditing ? (
+        <SexPage isNew={!isRegistered} busy={sexBusy} error={sexError} onSave={saveSex} onSkip={() => setSexSkipped(true)} />
       ) : !isRegistered || isEditing ? (
         <View style={s.card}>
           <Text style={s.overline}>{t('reg.overline')}</Text>
@@ -1146,6 +1331,9 @@ function DonorExperience({ theme, onToggleTheme }) {
             <TextInput value={customBloodGroup} onChangeText={setCustomBloodGroup} placeholder={t('reg.otherGroupPlaceholder')}
               placeholderTextColor={color.faint} style={[s.input, { marginTop: 10 }]} />
           )}
+
+          <Text style={[s.label, { marginTop: 18 }]}>{t('sex.label')}</Text>
+          <SexChoices value={sex} onChange={setSex} />
 
           <Text style={[s.label, { marginTop: 18 }]}>{t('reg.callLanguage')}</Text>
           <View style={s.segmented}>
@@ -1220,7 +1408,17 @@ function DonorExperience({ theme, onToggleTheme }) {
           {requestsError ? <Notice tone="amber">{requestsError}</Notice> : null}
           {profileFromPhone && !requestsSavedAt ? <Notice tone="neutral">{t('offline.savedProfile')}</Notice> : null}
 
-          {activeTrip && <TripCard trip={activeTrip} onDirections={() => openDirections(activeTrip)} onDone={endTrip} />}
+          {activeTrip && (
+            <TripCard key={activeTrip.dispatch_id} trip={activeTrip} onDirections={() => openDirections(activeTrip)} onDone={endTrip}
+              shareBusy={shareBusy} shareMessage={shareMsg} onShare={startSharing} onStopSharing={stopSharing} />
+          )}
+
+          {locationUpdates === false && !updatesSkipped && !requests.length && !activeTrip ? (
+            <View style={[s.card, { marginTop: 16 }]}>
+              <LocationUpdates on={false} busy={updatesBusy} error={updatesError} onChange={chooseLocationUpdates}
+                onSkip={() => setUpdatesSkipped(true)} />
+            </View>
+          ) : null}
 
           {/* Readiness */}
           <View style={[s.card, { marginTop: 16 }]}>
@@ -1234,16 +1432,16 @@ function DonorExperience({ theme, onToggleTheme }) {
                 {eligible ? t('dash.readyBig') : daysRemaining}
               </Text>
               <Text style={s.bigNumSub}>
-                {eligible ? (lastDonatedDate ? t('dash.daysSince', { days: daysElapsed }) : t('dash.noDonation')) : (daysRemaining === 1 ? t('dash.daysUntilOne') : t('dash.daysUntil'))}
+                {eligible ? (lastDonatedDate ? t('dash.daysSince', { days: recovery.elapsed }) : t('dash.noDonation')) : (daysRemaining === 1 ? t('dash.daysUntilOne') : t('dash.daysUntil'))}
               </Text>
             </View>
 
             <View style={s.meterTrack}>
-              <View style={[s.meterFill, { width: `${progressPercent}%`, backgroundColor: eligible ? color.green : color.amber }]} />
+              <View style={[s.meterFill, { width: `${recovery.percent}%`, backgroundColor: eligible ? color.green : color.amber }]} />
             </View>
             <View style={[s.row, { justifyContent: 'space-between', marginTop: 8 }]}>
-              <Text style={s.meterLabel}>{lastDonatedDate ? t('dash.dayOf', { day: Math.min(daysElapsed, COOLDOWN_DAYS), total: COOLDOWN_DAYS }) : t('dash.window', { days: COOLDOWN_DAYS })}</Text>
-              <Text style={s.meterLabel}>{!eligible ? t('dash.eligibleOn', { date: getNextEligibleDateText() }) : `${Math.round(progressPercent)}%`}</Text>
+              <Text style={s.meterLabel}>{lastDonatedDate ? t('dash.dayOf', { day: Math.min(recovery.elapsed, recovery.total), total: recovery.total }) : t('dash.window', { days: recovery.total })}</Text>
+              <Text style={s.meterLabel}>{!eligible ? t('dash.eligibleOn', { date: t.date(recovery.eligibleOn) }) : `${Math.round(recovery.percent)}%`}</Text>
             </View>
           </View>
 
@@ -1283,6 +1481,12 @@ function DonorExperience({ theme, onToggleTheme }) {
               <SecondaryButton onPress={turnOnAlerts} busy={alertsBusy} style={{ marginTop: 14 }}>
                 {alertsState === 'blocked' ? t('alerts.allowInSettings') : t('alerts.turnOn')}
               </SecondaryButton>
+            ) : null}
+
+            {locationUpdates || (locationUpdates === false && updatesSkipped) ? (
+              <View style={s.availabilityBox}>
+                <LocationUpdates on={locationUpdates} busy={updatesBusy} error={updatesError} onChange={chooseLocationUpdates} />
+              </View>
             ) : null}
 
             {!callsOptOut ? (() => {
@@ -1363,6 +1567,57 @@ function DonorExperience({ theme, onToggleTheme }) {
 }
 
 // ─── PIECES ───
+
+// The answers to "What is your sex?", each with the rest it means between donations.
+function SexChoices({ value, onChange, disabled = false }) {
+  const { color, s } = useContext(ThemeContext);
+  const { t } = useContext(I18nContext);
+  return (
+    <View style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel={t('sex.label')}>
+      {SEX_OPTIONS.map((option) => {
+        const active = value === option;
+        return (
+          <TouchableOpacity key={option} onPress={() => onChange(option)} disabled={disabled}
+            accessibilityRole="radio" accessibilityState={{ selected: active, disabled }}
+            style={[s.sexOption, active && s.sexOptionActive]}>
+            <View style={[s.sexRadio, active && { borderColor: color.red }]}>
+              {active ? <View style={s.sexRadioDot} /> : null}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.sexOptionText}>{t(`sex.${option}`)}</Text>
+              <Text style={[s.hint, { marginTop: 2 }]}>{t('sex.rest', { days: cooldownDays(option) })}</Text>
+            </View>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+// Asked on its own page: first for new donors, once for donors who joined before the app asked.
+function SexPage({ isNew, busy, error, onSave, onSkip }) {
+  const { s } = useContext(ThemeContext);
+  const { t } = useContext(I18nContext);
+  const [choice, setChoice] = useState(null);
+  return (
+    <View style={s.card}>
+      <Text style={s.overline}>{isNew ? t('sex.stepNew') : t('sex.stepExisting')}</Text>
+      <Text style={s.cardTitle} accessibilityRole="header">{t('sex.title')}</Text>
+      <Text style={s.cardDesc}>{t('sex.why')}</Text>
+      <SexChoices value={choice} onChange={setChoice} disabled={busy} />
+      <Text style={[s.hint, { marginTop: 14 }]}>{t('sex.privacy')}</Text>
+      {error ? <Notice tone="red">{error}</Notice> : null}
+      <PrimaryButton onPress={() => onSave(choice)} busy={busy} disabled={!choice} style={{ marginTop: 18 }}>
+        {isNew ? t('sex.continue') : t('sex.save')}
+      </PrimaryButton>
+      {isNew ? null : (
+        <TouchableOpacity onPress={onSkip} disabled={busy} style={s.declineBtn} accessibilityRole="button">
+          <Text style={s.declineBtnText}>{t('common.notNow')}</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
 
 function RequestCard({
   req, busy, highlighted, checking, answers, onAnswer, recoveringDays, onStartCheck, onStopCheck, onAccept, onDecline,
@@ -1489,9 +1744,88 @@ function HealthCheck({ answers, onAnswer, recoveringDays, busy, onConfirm, onDec
   );
 }
 
-function TripCard({ trip, onDirections, onDone }) {
+// The saved location used for matching: whether the app may update it when the donor opens it.
+function LocationUpdates({ on, busy, error, onChange, onSkip }) {
+  const { s } = useContext(ThemeContext);
+  const { t } = useContext(I18nContext);
+  return (
+    <View>
+      <Text style={s.availabilityTitle}>{on ? t('updates.onTitle') : t('updates.title')}</Text>
+      <Text style={s.hint}>{on ? t('updates.onBody') : t('updates.body')}</Text>
+      {error ? <Notice tone="amber">{error}</Notice> : null}
+      <SecondaryButton onPress={() => onChange(!on)} busy={busy} style={{ marginTop: 10 }}>
+        {on ? t('updates.turnOff') : t('updates.turnOn')}
+      </SecondaryButton>
+      {onSkip ? (
+        <TouchableOpacity onPress={onSkip} disabled={busy} style={s.declineBtn} accessibilityRole="button">
+          <Text style={s.declineBtnText}>{t('common.notNow')}</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
+
+// Live location for this trip. Off until the donor has read what it means and agreed.
+function ShareLocation({ trip, busy, message, onShare, onStop }) {
   const { color, s } = useContext(ThemeContext);
   const { t } = useContext(I18nContext);
+  const [asking, setAsking] = useState(false);
+  const hospital = trip.hospital_name;
+  useEffect(() => { if (trip.sharing) setAsking(false); }, [trip.sharing]);
+  if (trip.sharing) {
+    return (
+      <View style={[s.shareBox, { borderColor: color.green }]} accessibilityLiveRegion="polite">
+        <View style={[s.row, { gap: 8 }]}>
+          <View style={s.logDot} />
+          <Text style={[s.availabilityTitle, { flex: 1 }]}>{t('share.on', { hospital })}</Text>
+        </View>
+        <Text style={s.hint}>{t('share.onBody')}</Text>
+        <SecondaryButton onPress={onStop} busy={busy} style={{ marginTop: 12 }}>{t('share.stop')}</SecondaryButton>
+      </View>
+    );
+  }
+  if (!asking) {
+    return (
+      <View style={{ marginTop: 10 }}>
+        <SecondaryButton onPress={() => setAsking(true)}>{t('share.offer')}</SecondaryButton>
+        {message ? <Notice tone="neutral">{message}</Notice> : null}
+      </View>
+    );
+  }
+  return (
+    <View style={s.shareBox}>
+      <Text style={s.availabilityTitle} accessibilityRole="header">{t('share.title', { hospital })}</Text>
+      {['what', 'when', 'until', 'kept'].map((point) => (
+        <View key={point} style={[s.row, { alignItems: 'flex-start', gap: 8, marginTop: 8 }]}>
+          <Text style={s.shareText}>•</Text>
+          <Text style={[s.shareText, { flex: 1 }]}>{t(`share.${point}`, { hospital })}</Text>
+        </View>
+      ))}
+      <Text style={[s.shareText, { marginTop: 10, fontWeight: '600' }]}>{t('share.optional')}</Text>
+      {message ? <Notice tone="amber">{message}</Notice> : null}
+      <PrimaryButton onPress={onShare} busy={busy} style={{ marginTop: 14 }}>{t('share.agree')}</PrimaryButton>
+      <TouchableOpacity onPress={() => setAsking(false)} disabled={busy} style={s.declineBtn} accessibilityRole="button">
+        <Text style={s.declineBtnText}>{t('common.notNow')}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+function TripCard({ trip, onDirections, onDone, shareBusy, shareMessage, onShare, onStopSharing }) {
+  const { color, s } = useContext(ThemeContext);
+  const { t } = useContext(I18nContext);
+  if (trip.ended) {
+    return (
+      <View style={[s.tripCard, shadow]}>
+        <Text style={s.overline}>{t('trip.endedLabel')}</Text>
+        <Text style={s.tripHospital}>{trip.hospital_name}</Text>
+        <Text style={s.tripNote}>{t('trip.ended')}</Text>
+        <TouchableOpacity onPress={onDone} style={{ alignSelf: 'center', marginTop: 12 }} accessibilityRole="button">
+          <Text style={s.tripDismiss}>{t('trip.hide')}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
   return (
     <View style={[s.tripCard, shadow]}>
       <View style={[s.row, { justifyContent: 'space-between' }]}>
@@ -1506,6 +1840,7 @@ function TripCard({ trip, onDirections, onDone }) {
       <TouchableOpacity onPress={onDirections} style={s.tripBtn} accessibilityRole="button">
         <Text style={s.tripBtnText}>{t('trip.directions')}</Text>
       </TouchableOpacity>
+      <ShareLocation trip={trip} busy={shareBusy} message={shareMessage} onShare={onShare} onStop={onStopSharing} />
       <TouchableOpacity onPress={onDone} style={{ alignSelf: 'center', marginTop: 12 }} accessibilityRole="button">
         <Text style={s.tripDismiss}>{t('trip.hide')}</Text>
       </TouchableOpacity>
@@ -1584,10 +1919,12 @@ function Notice({ tone, children }) {
   );
 }
 
-function PrimaryButton({ onPress, busy, children, style }) {
+function PrimaryButton({ onPress, busy, disabled = false, children, style }) {
   const { s } = useContext(ThemeContext);
   return (
-    <TouchableOpacity onPress={onPress} disabled={busy} style={[s.btnPrimary, busy && { opacity: 0.75 }, style]} accessibilityRole="button">
+    <TouchableOpacity onPress={onPress} disabled={busy || disabled} accessibilityRole="button"
+      accessibilityState={{ disabled: Boolean(busy || disabled) }}
+      style={[s.btnPrimary, busy && { opacity: 0.75 }, disabled && { opacity: 0.5 }, style]}>
       {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.btnPrimaryText}>{children}</Text>}
     </TouchableOpacity>
   );
@@ -1709,6 +2046,11 @@ const createStyles = (color) => StyleSheet.create({
   groupChipText: { fontSize: 15, fontWeight: '600', color: color.text2 },
   groupChipTextActive: { color: color.redText, fontWeight: '700' },
 
+  sexOption: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radius.input, borderWidth: 1, borderColor: color.border, backgroundColor: color.surface },
+  sexOptionActive: { borderColor: color.red, backgroundColor: color.redSurface },
+  sexOptionText: { color: color.text, fontSize: 15, fontWeight: '600' },
+  sexRadio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: color.faint, alignItems: 'center', justifyContent: 'center' },
+  sexRadioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.red },
   segmented: { flexDirection: 'row', backgroundColor: color.track, borderRadius: radius.input, padding: 3 },
   segment: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 7 },
   segmentActive: { backgroundColor: color.surface, ...shadow },
@@ -1761,6 +2103,8 @@ const createStyles = (color) => StyleSheet.create({
   tripCard: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.greenBorder, borderRadius: radius.card, padding: 18, marginBottom: 4 },
   tripHospital: { fontSize: 18, fontWeight: '700', color: color.text, marginTop: 12 },
   tripNote: { fontSize: 13, color: color.text2, lineHeight: 19, marginTop: 12 },
+  shareText: { fontSize: 14, lineHeight: 20, color: color.text2 },
+  shareBox: { marginTop: 12, padding: 14, borderRadius: radius.input, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
   tripBtn: { backgroundColor: color.green, borderRadius: radius.input, paddingVertical: 14, alignItems: 'center', marginTop: 16 },
   tripBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
   tripDismiss: { fontSize: 13, color: color.muted, fontWeight: '600' },

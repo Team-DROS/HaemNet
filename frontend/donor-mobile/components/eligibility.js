@@ -6,8 +6,6 @@
 // Kept free of React so it can be tested with `npm test`; the wording lives in the i18n tables
 // under `eligibility.<id>.question` and `eligibility.<id>.reason`.
 
-export const COOLDOWN_DAYS = 56;
-
 // `safe` is the answer that lets the donor go ahead.
 export const HEALTH_QUESTIONS = [
   { id: 'well', safe: 'yes' }, //     feeling well today, no fever, cold or infection
@@ -29,14 +27,4 @@ export function evaluateAnswers(answers) {
   const failed = HEALTH_QUESTIONS.filter((q) => (given[q.id] === 'yes' || given[q.id] === 'no') && given[q.id] !== q.safe)
     .map((q) => q.id);
   return { complete, eligible: complete && failed.length === 0, failed };
-}
-
-/** Whole days left in the recovery window after a donation, 0 when the donor can donate. */
-export function daysUntilEligible(lastDonated, now = new Date()) {
-  if (!lastDonated) return 0;
-  const last = lastDonated instanceof Date ? lastDonated : new Date(lastDonated);
-  if (Number.isNaN(last.getTime())) return 0;
-  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const elapsed = Math.round((startOfDay(now) - startOfDay(last)) / (24 * 60 * 60 * 1000));
-  return Math.max(0, COOLDOWN_DAYS - elapsed);
 }

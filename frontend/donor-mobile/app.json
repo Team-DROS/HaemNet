@@ -43,8 +43,9 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "HaemNet Donor uses your location while the app is open to match you with hospitals within 10 km that need your blood group.",
+          "locationWhenInUsePermission": "HaemNet Donor uses your location to match you with hospitals within 10 km. If you choose to, it also shows the hospital where you are on your way to donate.",
           "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": true,
           "isIosBackgroundLocationEnabled": false
         }
       ],

@@ -17,3 +17,12 @@ test('the app is not tied to a retired personal Expo account or project', () => 
   const projectId = expo.extra?.eas?.projectId;
   assert.ok(!RETIRED_PROJECT_IDS.includes(projectId), 'projectId belongs to the retired personal project');
 });
+
+test('trip sharing never needs background location access', () => {
+  // The donor starts sharing from the open app and a notification shows while it runs.
+  const [, location] = expo.plugins.find((plugin) => plugin[0] === 'expo-location');
+  assert.equal(location.isAndroidForegroundServiceEnabled, true);
+  assert.equal(location.isAndroidBackgroundLocationEnabled, false);
+  assert.equal(location.isIosBackgroundLocationEnabled, false);
+  assert.ok(expo.android.blockedPermissions.includes('android.permission.ACCESS_BACKGROUND_LOCATION'));
+});

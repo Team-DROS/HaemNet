@@ -8,7 +8,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "build": "npx expo export",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --experimental-detect-module --test tests/*.test.js"
   },
   "dependencies": {
     "@expo/metro-runtime": "~6.1.2",
@@ -19,6 +20,7 @@
     "expo-linking": "~8.0.12",
     "expo-router": "~6.0.24",
     "expo-status-bar": "~3.0.9",
+    "leaflet": "1.9.4",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-native": "0.81.5",

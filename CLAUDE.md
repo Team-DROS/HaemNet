@@ -24,6 +24,7 @@ and release. Do not merge into another role's folders without that owner's revie
 make check                                             # everything CI runs: ruff, format check, mypy, tests, website links
 make help                                              # list the individual commands (lint, format, typecheck, test)
 python -m pytest backend/tests -q                      # backend tests (JWT_SECRET needs 32+ chars outside tests)
+cd frontend/donor-web && npm run lint && npm test
 cd frontend/donor-web && node node_modules/expo/bin/cli export --platform web --output-dir dist
 cd frontend/donor-mobile && npm run lint && npm test
 python frontend/website/check_links.py                 # public site links
@@ -36,7 +37,7 @@ Layers, from the outside in. Dependencies point inward only: an API module may i
 
 | Layer | Where | Responsibility |
 | --- | --- | --- |
-| API | `backend/api/*.py` | HTTP only: parse the request, call a service, shape the response. Routers: `dispatches` (hospital), `donors`, `health`, `admin`, `hospital_account`, `hospital_staff`, `contact`, `auth`, `callbacks` (Twilio), `websockets` |
+| API | `backend/api/*.py` | HTTP only: parse the request, call a service, shape the response. Routers: `dispatches` (hospital), `donors`, `donor_map` (hospital map, single call), `donor_trips` (donor location), `health`, `admin`, `hospital_account`, `hospital_staff`, `contact`, `auth`, `callbacks` (Twilio), `websockets` |
 | Services | `backend/services/*.py` | Business rules, no HTTP. They raise `DomainError` subclasses (`services/errors.py`); `api/errors.py` turns them into responses in one place |
 | Data | `backend/db_services/`, `backend/dispatch_store.py` | MongoDB (default) or Neo4j behind one function surface |
 | Cross-cutting | `observability.py`, `hardening.py`, `config.py` | Request IDs and logs, security headers and size limits, settings |
@@ -56,6 +57,8 @@ New endpoint checklist: put the rule in a service and raise a domain error, keep
 - Place calls and send SMS only through `get_telephony()` in `backend/services/telephony.py`, never by importing a provider module directly.
 - Every donor app string goes through `t()` with a key in all three of `components/i18n/en.js`, `hi.js` and `ta.js`; `npm test` fails when the tables differ.
 - Donor app logic goes in a small pure module with a Node test (`frontend/donor-mobile/tests/`); `DonorApp.js` only wires it to the screen.
+- Hospitals never get a donor's exact position unless that donor is sharing the current trip, nor their sex or phone number. Place donors with `backend/services/location_privacy.py`; never log or keep more than the latest position.
+- Cooldown days live only in `backend/schemas/cooldown.py` and the donor app's `components/recovery.js` (90 men, 120 otherwise); keep the two equal.
 - Health check answers never leave the donor's phone. Push alerts carry blood group, units, urgency and distance only.
 - Production deploys only from a `vX.Y.Z` tag and the app only from a `donor-vX.Y.Z` tag (`docs/RELEASING.md`). Merges to `main` reach staging only.
 - Fail 3 times on the same bug: stop, summarise, start fresh.

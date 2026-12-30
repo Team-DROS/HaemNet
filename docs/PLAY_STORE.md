@@ -36,13 +36,14 @@ HOW IT WORKS
 • Say yes on the call or in the app. The hospital sees that you are coming, and the app gives you directions.
 
 BUILT AROUND YOUR HEALTH
-• The 56-day recovery window after a donation is tracked for you. You are not called while you recover.
+• Your recovery time after a donation (90 days for men, 120 days for women) is tracked for you. You are not called while you recover.
 • A quick health check before you say yes, based on India's blood donor selection guidelines. The blood bank still screens every donor.
 
 YOU ARE IN CONTROL
 • Away for a few days? Pause calls for 3 days, a week or two weeks. They start again by themselves.
 • Pause all automated calls at any time, or delete your account from the app.
-• Hospitals see only your blood group and distance until you accept a request.
+• Hospitals near you see your blood group and rough area, not your name, until a request matches you.
+• On your way to donate? You can choose to show the hospital where you are. It stops when you arrive.
 
 MADE FOR INDIA
 • The whole app in English, हिन्दी and தமிழ்.
@@ -64,13 +65,14 @@ Privacy policy: https://haemnet.in/privacy
 • कॉल पर या ऐप में हाँ कहें। अस्पताल देख पाता है कि आप आ रहे हैं, और ऐप आपको रास्ता दिखाता है।
 
 आपकी सेहत सबसे पहले
-• रक्तदान के बाद 56 दिनों की रिकवरी अवधि का हिसाब हम रखते हैं। उस दौरान आपको कॉल नहीं आती।
+• रक्तदान के बाद की रिकवरी अवधि (पुरुषों के लिए 90 दिन, महिलाओं के लिए 120 दिन) का हिसाब हम रखते हैं। उस दौरान आपको कॉल नहीं आती।
 • हाँ कहने से पहले एक छोटी स्वास्थ्य जाँच, भारत के रक्तदाता चयन दिशानिर्देशों पर आधारित। ब्लड बैंक फिर भी हर रक्तदाता की जाँच करता है।
 
 नियंत्रण आपके हाथ में
 • कुछ दिनों के लिए बाहर हैं? 3 दिन, 1 हफ़्ते या 2 हफ़्ते के लिए कॉल रोकें। ये अपने आप फिर शुरू हो जाती हैं।
 • कभी भी सभी स्वचालित कॉल रोकें, या ऐप से अपना खाता हटाएँ।
-• जब तक आप अनुरोध स्वीकार नहीं करते, अस्पताल सिर्फ़ आपका ब्लड ग्रुप और दूरी देखते हैं।
+• जब तक कोई अनुरोध आपसे मेल नहीं खाता, पास के अस्पताल आपका ब्लड ग्रुप और मोटा-मोटा इलाका देखते हैं, आपका नाम नहीं।
+• रक्तदान के लिए निकले हैं? आप चाहें तो अस्पताल को दिखा सकते हैं कि आप कहाँ हैं। पहुँचते ही यह बंद हो जाता है।
 
 HaemNet अस्पतालों को इच्छुक रक्तदाता ढूँढने में मदद करता है। यह कोई चिकित्सा सेवा नहीं है और खून की जाँच या क्रॉस-मैचिंग नहीं करता।
 
@@ -88,13 +90,14 @@ HaemNet अस्पतालों को इच्छुक रक्तदा
 • அழைப்பிலோ செயலியிலோ சம்மதம் சொல்லுங்கள். நீங்கள் வருவதை மருத்துவமனை பார்க்கும், செயலி உங்களுக்கு வழி காட்டும்.
 
 உங்கள் ஆரோக்கியம் முதலில்
-• தானம் செய்த பிறகு 56 நாள் மீட்பு காலத்தை நாங்கள் கணக்கிடுகிறோம். அந்த நேரத்தில் அழைப்புகள் வராது.
+• தானம் செய்த பிறகு மீட்பு காலத்தை (ஆண்களுக்கு 90 நாள், பெண்களுக்கு 120 நாள்) நாங்கள் கணக்கிடுகிறோம். அந்த நேரத்தில் அழைப்புகள் வராது.
 • சம்மதம் சொல்வதற்கு முன், இந்திய இரத்த தானம் வழிகாட்டுதல்களின் அடிப்படையில் ஒரு சிறிய உடல்நலச் சரிபார்ப்பு. இரத்த வங்கி ஒவ்வொருவரையும் மீண்டும் பரிசோதிக்கும்.
 
 கட்டுப்பாடு உங்கள் கையில்
 • சில நாட்கள் வெளியே இருக்கிறீர்களா? 3 நாட்கள், 1 வாரம் அல்லது 2 வாரங்களுக்கு அழைப்புகளை நிறுத்துங்கள். அவை தானாகவே மீண்டும் தொடங்கும்.
 • எப்போது வேண்டுமானாலும் எல்லா தானியங்கி அழைப்புகளையும் நிறுத்தலாம், அல்லது செயலியிலிருந்தே உங்கள் கணக்கை நீக்கலாம்.
-• நீங்கள் ஒரு கோரிக்கையை ஏற்கும் வரை, மருத்துவமனைகள் உங்கள் இரத்த வகையையும் தூரத்தையும் மட்டுமே பார்க்கும்.
+• ஒரு கோரிக்கை உங்களுடன் பொருந்தும் வரை, அருகிலுள்ள மருத்துவமனைகள் உங்கள் இரத்த வகையையும் தோராயமான பகுதியையும் பார்க்கும், உங்கள் பெயரை அல்ல.
+• தானம் செய்யப் புறப்பட்டீர்களா? விரும்பினால் நீங்கள் எங்கே இருக்கிறீர்கள் என்பதை மருத்துவமனைக்குக் காட்டலாம். வந்து சேர்ந்ததும் அது நின்றுவிடும்.
 
 HaemNet மருத்துவமனைகள் விருப்பமுள்ள இரத்த தானம் செய்பவர்களைக் கண்டறிய உதவுகிறது. இது மருத்துவ சேவை அல்ல; இரத்தப் பரிசோதனையோ குறுக்குப் பொருத்தமோ செய்வதில்லை.
 
@@ -126,7 +129,7 @@ Screenshot list (caption in brackets, add the same set per language if you can):
 ## App content (Policy > App content)
 
 **Privacy policy**: `https://haemnet.in/privacy`. Before submitting, make sure the policy
-mentions push notification tokens, the optional crash reports and that health-check answers
+mentions sex, the donor map, live trip location, push notification tokens, the optional crash reports and that health-check answers
 stay on the phone (see "Data the app handles" in `frontend/donor-mobile/PRIVACY.md`).
 
 **App access**: some features need an account. Give reviewers a test donor on production
@@ -137,9 +140,8 @@ number the team can read codes for, or turn it off for the review window).
 
 **Content rating** (IARC questionnaire): category "Reference, news, or educational" or
 "All other app types"; no violence, sexual content, gambling, drugs or user-to-user chat.
-Users share location with hospitals (answer Yes to "shares the user's physical location
-with other users" only if hospitals count as users in the form; the app shows hospitals a
-distance, not coordinates). Expected rating: Everyone / 3+.
+Answer **Yes** to "shares the user's physical location with other users": hospitals see a
+donor's area within about 1 km, and the exact position of a donor who chooses to share a trip. Expected rating: Everyone / 3+.
 
 **Target audience**: 18 and over only (donors must be adults). This keeps the app out of
 the Families programme.
@@ -165,11 +167,12 @@ whenever a release adds a field, an SDK or a permission.
 
 | Data type | Collected | Shared | Optional? | Purposes | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Location > Approximate location | Yes | No | Required | App functionality | One saved point to find donors within 10 km; hospitals see distance only |
-| Location > Precise location | Yes | No | Optional (can type an area instead) | App functionality | GPS only while the app is open; no background location |
-| Personal info > Name | Yes | Yes (with the hospital, after the donor accepts) | Required | App functionality, Account management | |
-| Personal info > Phone number | Yes | Yes (with the hospital, after the donor accepts) | Required | App functionality, Account management | Sign-in and the AI call |
-| Health and fitness > Health info | Yes | Yes (blood group, with matched hospitals) | Required | App functionality | Blood group, last donation date. Health-check answers are **not** collected: they never leave the phone |
+| Location > Approximate location | Yes | Yes (with hospitals within 10 km) | Required | App functionality | One saved point, shown to hospitals within about 1 km and without a name until a request matches |
+| Location > Precise location | Yes | Yes (with one hospital, only while the donor shares a trip) | Optional (can type an area, and need not share trips) | App functionality | Trip sharing runs in a foreground service with a notification; only the latest position is kept. No background location permission |
+| Personal info > Name | Yes | Yes (with the hospital, once a request matches the donor) | Required | App functionality, Account management | |
+| Personal info > Phone number | Yes | No | Required | App functionality, Account management | Sign-in and the AI call. Hospitals never see it |
+| Personal info > Other info (sex) | Yes | No | Optional ("prefer not to say") | App functionality | Sets the rest period between donations. Hospitals see only the date the donor can donate again |
+| Health and fitness > Health info | Yes | Yes (blood group and the date they can donate again, with hospitals within 10 km) | Required | App functionality | Blood group, last donation date. Health-check answers are **not** collected: they never leave the phone |
 | App activity > App interactions | Yes | Yes (accept or decline goes to that hospital) | Required | App functionality | |
 | App info and performance > Crash logs, Diagnostics | Yes, only in builds with a Sentry DSN | No | Required when on | App functionality, Analytics | Scrubbed of phone numbers and tokens before sending |
 | Device or other IDs | Yes | No | Optional (alerts can be turned off) | App functionality | Expo push token, to deliver request alerts |
@@ -183,7 +186,8 @@ MongoDB Atlas, Sentry, Render) do not count as "sharing" in this form.
 
 | Permission | Why (paste where Play asks) |
 | --- | --- |
-| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | "HaemNet uses your location only while the app is open, when you choose 'Use my current location' or confirm a typed area, to match you with hospitals within 10 km that need your blood group. Location is never collected in the background." No background location declaration is needed (it is blocked in `app.json`). |
+| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | "HaemNet uses your location to match you with hospitals within 10 km that need your blood group: when you choose 'Use my current location', confirm a typed area, or agree to update it when you open the app. If you say yes to a request, you can also choose to show that hospital where you are on your way." No background location declaration is needed (it is blocked in `app.json`). |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION` | **Console**: declare the Location type under App content > Foreground service permissions, use case "User-initiated location sharing", with a short screen recording of: say yes, Share my live location, the consent text, the notification, Stop sharing. "A donor travelling to a hospital can share their live location for that trip. They start it from the open app, a notification shows while it runs, and it stops on arrival, when the request closes, after 3 hours or when they press stop." |
 | `POST_NOTIFICATIONS` | Alerts when a nearby hospital needs your blood group. |
 | `CAMERA` | Optional profile photo; the photo stays on the phone. |
 

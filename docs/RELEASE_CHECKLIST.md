@@ -33,6 +33,8 @@ how to roll back: [RELEASING.md](RELEASING.md). Donor app phone checks:
 - [ ] Push: signing out stops alerts on that phone; `PUSH_REQUEST_ALERTS=false` stops all alerts while calls continue
 - [ ] Health check: a "yes" to any deferral question blocks accepting; a recent donation shows the recovery days
 - [ ] Availability: Pause for 1 week hides the donor from the next dispatch and shows the end date; I am available again restores it
+- [ ] Donor map: the updated privacy policy is live and existing donors were told **before** the map reaches production
+- [ ] Trip sharing: rows 37 to 42 of the test plan, and the Play foreground service declaration is approved
 - [ ] Offline: airplane mode shows the saved profile and requests, never the join form
 - [ ] Languages: English, Hindi and Tamil switch everywhere, including alerts and errors
 - [ ] Sentry test event from the staging build contains no phone number, token or name

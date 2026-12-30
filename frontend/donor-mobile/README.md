@@ -38,7 +38,7 @@ Business rules are kept in small pure modules with Node tests (`tests/*.test.js`
 | Feature | Logic | Notes |
 | --- | --- | --- |
 | Push alerts | `pushLogic.js`, `push.js` | Channel `emergency-requests` (high importance, sound, lock screen). The Expo push token is sent to `POST /api/donor/push-token` after joining and cleared on sign out. Tapping an alert opens the dashboard with that request outlined. Calls stay the main channel; alerts are extra. |
-| Health check | `eligibility.js` | Six yes/no questions (feeling well, age and weight, medication, alcohol in 24 h, recent procedure, pregnancy) before "Yes, I am ready to donate", plus the 56-day recovery period. Answers stay on the phone; only accept or decline is sent. A failed check only offers "Let the hospital know", which declines. |
+| Health check | `eligibility.js` | Six yes/no questions (feeling well, age and weight, medication, alcohol in 24 h, recent procedure, pregnancy) before "Yes, I am ready to donate", plus the recovery period (`recovery.js`: 90 days for men, 120 otherwise). Answers stay on the phone; only accept or decline is sent. A failed check only offers "Let the hospital know", which declines. |
 | Availability | `availability.js` | Pause for 3 days, 1 week or 2 weeks (`POST /api/donor/availability`, 0 to 30 days). Matching skips the donor until then, retries included. Separate from the permanent Pause automated calls. |
 | Offline | `network.js` | NetInfo banner; the saved profile and up to 6 hours of saved requests show with their age. A server outage never shows the join form. Polling stops while offline and requests refresh on reconnect. |
 | Languages | `i18n.js`, `i18n/en.js`, `hi.js`, `ta.js` | Every string goes through `t()`. Picker on sign-in and the profile card; a fresh install follows the donor's AI call language. Dates use `en-IN`, `hi-IN`, `ta-IN`. A test checks the three tables have the same keys and placeholders. |
@@ -221,7 +221,9 @@ require a new APK when the mobile API contract stays the same.
 - Requests are also polled every 15 seconds while the app is open. Push alerts
   depend on Firebase and Google Play services; aggressive battery savers on some
   phones delay them, which is why the voice call stays the main channel.
-- Directions open an external maps application. There is no embedded
-  `react-native-maps` screen or continuous live donor GPS tracking.
+- Directions open an external maps application; there is no embedded map screen.
+- Live trip sharing (`tripSharing.js`, `tripTask.js`) needs a development or store
+  build: it does not run in Expo Go. Android only while another app is in front;
+  closing the app ends it.
 - Native crash investigation still needs device logs and reproduction steps;
   a successful JS export cannot prove that a release APK is crash-free.

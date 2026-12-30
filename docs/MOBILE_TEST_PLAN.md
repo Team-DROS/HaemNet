@@ -89,5 +89,11 @@ Record for each: model, Android version, RAM, app version and build number.
 | # | Check | Expected | Result |
 | --- | --- | --- | --- |
 | 34 | Sentry test error (staging DSN) | Event arrives with no phone number, token or name in it | |
-| 35 | Permissions screen (Android Settings > Apps) | Only Location, Camera (optional), Notifications | |
-| 36 | `adb logcat` during sign-in, alert and accept | No phone numbers, tokens or transcripts in logs | |
+| 35 | Permissions screen (Android Settings > Apps) | Only Location ("while using the app"), Camera (optional), Notifications | |
+| 36 | `adb logcat` during sign-in, alert and accept | No phone numbers, tokens, positions or transcripts in logs | |
+| 37 | Say yes on the phone call, then open the app | The trip card appears; sharing is off | |
+| 38 | Share my live location | Consent text first; then a notification, and the staging dashboard shows the donor moving about every 30 seconds | |
+| 39 | Open Maps and lock the screen for 5 minutes while sharing | The dashboard keeps updating | |
+| 40 | Stop sharing, then share again and close the app from recents | Each time the notification goes; the dashboard goes back to the approximate place (at most 15 minutes after closing the app) | |
+| 41 | Arrive (within 200 m) or close the request on the dashboard | Sharing ends by itself and the app says why | |
+| 42 | Turn on "Update it when I open the app", move, reopen | Profile location changes; turning it off stops this | |

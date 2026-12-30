@@ -22,7 +22,8 @@ dispatch history, and call state.
 - **Hospital command center:** create requests with blood group, units, urgency,
   and location; monitor donor responses; record donations and request fulfillment.
 - **Nearby donor recruitment:** MongoDB geospatial queries select donors within
-  a default 10 km radius and outside the configured 56-day donation cooldown.
+  a default 10 km radius and outside their donation cooldown (90 days for men,
+  120 for women and donors who have not said).
 - **Concurrent outreach:** LangGraph coordinates recruitment and launches calls
   through Twilio, with English, Hindi, and Tamil voice workflows.
 - **Explicit voice consent:** AI mode interprets responses with Sarvam-105B and
@@ -49,7 +50,7 @@ dispatch history, and call state.
    donation date and tracking whether the request's units have been fulfilled.
 
 Blood-group selection controls recruitment; it is not clinical cross-matching.
-The 56-day cooldown is an application rule, not a complete medical eligibility
+The cooldown follows India's NBTC donor guidelines. It is an application rule, not a complete medical eligibility
 assessment.
 
 ## AI voice pipeline
@@ -205,8 +206,8 @@ real-world speech or classification accuracy.
 - Unconfirmed voice calls retain their existing donor state. In-app acceptance
   is a separate interaction from the voice confirmation flow.
 - Push helpers exist, but mobile push registration and handling are not wired
-  end to end. The mobile app polls while open and launches external maps;
-  it does not provide live donor GPS tracking.
+  end to end. The mobile app polls while open and launches external maps.
+- Donors can share their live position for one trip; it is off by default.
 - Donor numbers are not verified by OTP. Login throttles and dashboard
   connections are held per process; multiple instances need shared coordination.
 - Hosting can sleep. A healthy API/database does not by itself validate

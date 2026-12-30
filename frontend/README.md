@@ -16,11 +16,13 @@ and style objects/theme tokens. It is not a Next.js or NativeWind application.
 - Command Center for blood group, units, urgency, address, and donor responses.
 - Individual groups plus All positive / All negative recruitment options.
 - Authenticated, hospital-scoped events and restoration of open dispatches.
-- Dispatch Map with hospital location and donor distance bands.
+- Dispatch Map with donors near the hospital (placed within about 1 km), a call
+  button for one donor, and live positions of donors who share their trip.
 - Network Intelligence using server history and donor availability.
 - Donation logging, request fulfillment, and light/dark themes.
 
-The map does not track moving donor GPS markers. Reference screen HTML may
+The map uses OpenStreetMap's public tiles, which are only for light use; set
+`EXPO_PUBLIC_MAP_TILES_URL` to another tile server as usage grows. Reference screen HTML may
 contain sample data; the running dashboard reads operational data from the API.
 
 ### Run the dashboard
@@ -56,12 +58,11 @@ node node_modules/expo/bin/cli export --platform web --output-dir dist
 The app currently uses **Expo SDK 54 / React Native 0.81.5**. It provides
 phone/password accounts, SecureStore sessions, donor profiles, optional
 location capture and profile photos, request responses, external map directions,
-and a 56-day cooldown display.
+a cooldown display by sex (90 or 120 days), and opt-in live trip sharing.
 
 Requests are polled every 15 seconds while the app is open. Backend push
 helpers exist, but mobile push registration and handling are not wired end
-to end. The app does not provide background GPS tracking or an embedded
-`react-native-maps` screen.
+to end. The app has no background location access and no embedded map screen.
 
 See the [donor README](donor-mobile/README.md) for Fast Refresh, development
 APKs, Android release artifacts, and troubleshooting; see the

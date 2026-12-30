@@ -35,6 +35,7 @@ from pymongo.errors import DuplicateKeyError
 
 from backend.db_services.mongodb import close as close_client
 from backend.db_services.mongodb import get_database, ping
+from backend.schemas.cooldown import Sex, cooldown_cutoffs
 from backend.schemas.models import Coordinates, DonorNode
 
 logger = logging.getLogger(__name__)
@@ -44,12 +45,18 @@ HOSPITALS = "hospitals"
 DISPATCHES = "dispatches"
 CALLS = "calls"
 DONOR_LOGINS = "donor_logins"
+LIVE_POSITIONS = "live_positions"
+
+# A live position disappears this long after the donor's phone last sent one.
+LIVE_POSITION_TTL_SECONDS = 15 * 60
 
 # Statuses that mean the donor said yes, and the wider set that means the
 # donor engaged at all. Shared with the history aggregation.
 ACCEPT_STATUSES = ["accepted", "en_route", "completed", "donated"]
 ANSWERED_STATUSES = ["answered", "declined", *ACCEPT_STATUSES]
 OPEN_CALL_STATUSES = ["ringing", "answered", "no_answer"]
+# Said yes and not donated yet: the only statuses in which a donor may share their live position.
+TRAVELLING_STATUSES = ["accepted", "en_route", "completed"]
 
 _indexes_ready = False
 
@@ -105,7 +112,9 @@ def _doc_to_donor_node(doc: Dict[str, Any]) -> DonorNode:
         location=Coordinates(lat=coordinates[1], lng=coordinates[0]),
         has_app=doc.get("has_app", False),
         last_donated_date=_as_utc(doc.get("last_donated_date")),
+        sex=doc.get("sex"),
         calls_opt_out=bool(doc.get("calls_opt_out", False)),
+        location_updates=bool(doc.get("location_updates", False)),
         calls_paused_until=_as_utc(doc.get("calls_paused_until")),
     )
 
@@ -128,6 +137,9 @@ async def ensure_indexes() -> None:
     await db[CALLS].create_index([("dispatch_id", ASCENDING)])
     await db[CALLS].create_index([("donor_id", ASCENDING)])
     await db[CALLS].create_index([("call_sid", ASCENDING)], sparse=True)
+    # Live positions delete themselves once the donor stops sending them.
+    await db[LIVE_POSITIONS].create_index([("at", ASCENDING)], expireAfterSeconds=LIVE_POSITION_TTL_SECONDS)
+    await db[LIVE_POSITIONS].create_index([("dispatch_id", ASCENDING)])
     # Hospital platform: review queue by status, token lookups and audit trails.
     await db[HOSPITALS].create_index([("status", ASCENDING), ("registered_at", ASCENDING)])
     await db[HOSPITALS].create_index([("email_verification_hash", ASCENDING)], sparse=True)
@@ -156,18 +168,27 @@ async def db_health() -> Dict[str, str]:
 # ── donors ────────────────────────────────────────────────────────
 
 
+def callable_filter(now: datetime) -> Dict[str, Any]:
+    """Matches donors who may be called: not opted out, not on a break, and recovered from their last donation."""
+    male_cutoff, everyone_cutoff = cooldown_cutoffs(now)
+    return {
+        "calls_opt_out": {"$ne": True},  # donors who opted out of automated calls are never called
+        "calls_paused_until": {"$not": {"$gt": now}},  # nor donors on a short break
+        "$or": [
+            {"last_donated_date": None},
+            {"last_donated_date": {"$lt": everyone_cutoff}},
+            {"sex": Sex.MALE.value, "last_donated_date": {"$lt": male_cutoff}},
+        ],
+    }
+
+
 async def find_eligible_donors(
     blood_group: str,
     lat: float,
     lng: float,
     radius_km: float = 10.0,
-    cooldown_days: int = 56,
 ) -> List[DonorNode]:
-    """
-    Donors of this blood group within `radius_km`, who are not inside the
-    56-day recovery window, closest first.
-    """
-    cutoff = _now() - timedelta(days=cooldown_days)
+    """Donors of this blood group within `radius_km` who may be called now, closest first."""
     db = get_database()
     pipeline = [
         {
@@ -176,12 +197,7 @@ async def find_eligible_donors(
                 "distanceField": "distance_m",
                 "maxDistance": radius_km * 1000,
                 "spherical": True,
-                "query": {
-                    "blood_group": blood_group,
-                    "calls_opt_out": {"$ne": True},  # donors who opted out of automated calls are never called
-                    "calls_paused_until": {"$not": {"$gt": _now()}},  # nor donors on a short break
-                    "$or": [{"last_donated_date": None}, {"last_donated_date": {"$lt": cutoff}}],
-                },
+                "query": {"blood_group": blood_group, **callable_filter(_now())},
             }
         },
     ]
@@ -196,14 +212,36 @@ async def find_eligible_donors(
     return donors
 
 
+async def db_donors_near(lat: float, lng: float, radius_km: float, limit: int) -> List[DonorNode]:
+    """Every donor within `radius_km`, closest first, whether or not they can be called now."""
+    cursor = await get_database()[DONORS].aggregate(
+        [
+            {
+                "$geoNear": {
+                    "near": _point(lat, lng),
+                    "distanceField": "distance_m",
+                    "maxDistance": radius_km * 1000,
+                    "spherical": True,
+                }
+            },
+            {"$limit": limit},
+        ]
+    )
+    return [_doc_to_donor_node(doc) async for doc in cursor]
+
+
+async def db_get_donors(donor_ids: List[str]) -> List[DonorNode]:
+    """The donors with these IDs, in no particular order. Unknown IDs are left out."""
+    cursor = get_database()[DONORS].find({"_id": {"$in": donor_ids}})
+    return [_doc_to_donor_node(doc) async for doc in cursor]
+
+
 async def db_eligible_counts_by_group(
     lat: float,
     lng: float,
     radius_km: float = 10.0,
-    cooldown_days: int = 56,
 ) -> Dict[str, int]:
     """How many donors of each blood group could be called right now."""
-    cutoff = _now() - timedelta(days=cooldown_days)
     db = get_database()
     pipeline: list[dict[str, Any]] = [
         {
@@ -212,11 +250,7 @@ async def db_eligible_counts_by_group(
                 "distanceField": "distance_m",
                 "maxDistance": radius_km * 1000,
                 "spherical": True,
-                "query": {
-                    "calls_opt_out": {"$ne": True},
-                    "calls_paused_until": {"$not": {"$gt": _now()}},
-                    "$or": [{"last_donated_date": None}, {"last_donated_date": {"$lt": cutoff}}],
-                },
+                "query": callable_filter(_now()),
             }
         },
         {"$group": {"_id": "$blood_group", "available": {"$sum": 1}}},
@@ -266,13 +300,14 @@ async def register_donor(
     last_donated_date: Optional[str] = None,
     push_token: Optional[str] = None,
     calls_consent: Optional[bool] = None,
+    sex: Optional[str] = None,
 ) -> DonorNode:
     """
     Create or update the donor with this phone number.
 
-    Editing a profile must never clear `last_donated_date`: that silently
-    lifted the 56-day cooldown, so the field is only written when a new value
-    is supplied.
+    Editing a profile must never clear `last_donated_date` or `sex`: that would
+    silently change or lift the cooldown, so each is only written when supplied
+    (older app versions do not send `sex`).
     """
     update: Dict[str, Any] = {
         "$set": {
@@ -290,6 +325,8 @@ async def register_donor(
         update["$set"]["last_donated_date"] = donated
     if push_token:
         update["$set"]["push_token"] = push_token
+    if sex:
+        update["$set"]["sex"] = Sex(sex).value
     if calls_consent is True:
         update["$set"]["calls_consent_at"] = _now()
         update["$set"]["calls_opt_out"] = False
@@ -309,7 +346,7 @@ async def register_donor(
 
 
 async def update_donation_date(donor_id: str, donated_at: Optional[datetime] = None) -> bool:
-    """Start the donor's 56-day cooldown. False if no such donor."""
+    """Start the donor's recovery window. False if no such donor."""
     ts = _as_utc(donated_at) or _now()
     result = await get_database()[DONORS].update_one(
         {"_id": donor_id},
@@ -345,6 +382,29 @@ async def db_clear_donor_password(phone: str) -> bool:
     return bool(result.deleted_count)
 
 
+async def db_set_donor_sex(phone: str, sex: str) -> bool:
+    """Record the donor's sex, which sets their cooldown. False if there is no such donor."""
+    result = await get_database()[DONORS].update_one({"phone": phone}, {"$set": {"sex": Sex(sex).value}})
+    return result.matched_count > 0
+
+
+async def db_set_location_updates(phone: str, agreed: bool) -> bool:
+    """Record whether the app may update this donor's saved location. False if there is no such donor."""
+    result = await get_database()[DONORS].update_one(
+        {"phone": phone}, {"$set": {"location_updates": bool(agreed), "location_updates_at": _now()}}
+    )
+    return result.matched_count > 0
+
+
+async def db_move_donor(phone: str, lat: float, lng: float) -> bool:
+    """Replace the saved location, only for a donor who agreed to updates. False if nothing was changed."""
+    result = await get_database()[DONORS].update_one(
+        {"phone": phone, "location_updates": True},
+        {"$set": {"location": _point(lat, lng), "location_at": _now()}},
+    )
+    return result.matched_count > 0
+
+
 async def db_set_calls_opt_out(phone: str, opt_out: bool) -> bool:
     """Stop (or resume) automated calls to this donor. False if there is no such donor."""
     fields: Dict[str, Any] = {"calls_opt_out": bool(opt_out), "calls_preference_at": _now()}
@@ -368,8 +428,9 @@ async def db_set_calls_paused_until(phone: str, until: Optional[datetime]) -> bo
 async def delete_donor(phone: str) -> bool:
     # Forget the password too, so the number can join again from scratch.
     await get_database()[DONOR_LOGINS].delete_one({"_id": phone})
-    result = await get_database()[DONORS].delete_one({"phone": phone})
-    if result.deleted_count:
+    donor = await get_database()[DONORS].find_one_and_delete({"phone": phone}, {"_id": 1})
+    if donor:
+        await get_database()[LIVE_POSITIONS].delete_many({"donor_id": donor["_id"]})
         logger.info("Donor deleted: phone=%s", phone)
         return True
     return False
@@ -428,6 +489,59 @@ async def db_create_dispatch(
         )
 
 
+async def db_add_donor_to_dispatch(dispatch_id: str, donor_id: str, distance_km: Optional[float]) -> bool:
+    """Add one donor to an existing dispatch. False if they were already on it."""
+    try:
+        await get_database()[CALLS].insert_one(
+            {
+                "_id": _call_id(dispatch_id, donor_id),
+                "dispatch_id": dispatch_id,
+                "donor_id": donor_id,
+                "distance_km": distance_km,
+                "status": "ringing",
+                "eta_minutes": None,
+                "call_sid": None,
+                "created_at": _now(),
+            }
+        )
+        return True
+    except DuplicateKeyError:
+        return False
+
+
+# ── live position during a trip ───────────────────────────────────
+
+
+async def db_set_live_sharing(dispatch_id: str, donor_id: str, sharing: bool) -> bool:
+    """Record that the donor started or stopped sharing. Stopping deletes their position at once."""
+    db = get_database()
+    call_id = _call_id(dispatch_id, donor_id)
+    if sharing:
+        update: Dict[str, Any] = {"$set": {"live_since": _now()}, "$unset": {"live_ended_at": ""}}
+    else:
+        update = {"$set": {"live_ended_at": _now()}, "$unset": {"live_since": ""}}
+        await db[LIVE_POSITIONS].delete_one({"_id": call_id})
+    result = await db[CALLS].update_one({"_id": call_id}, update)
+    return result.matched_count > 0
+
+
+async def db_set_live_position(dispatch_id: str, donor_id: str, lat: float, lng: float) -> None:
+    """Keep the donor's latest position, replacing the previous one. No trail is stored."""
+    await get_database()[LIVE_POSITIONS].replace_one(
+        {"_id": _call_id(dispatch_id, donor_id)},
+        {"dispatch_id": dispatch_id, "donor_id": donor_id, "lat": lat, "lng": lng, "at": _now()},
+        upsert=True,
+    )
+
+
+async def db_live_positions(dispatch_id: str) -> Dict[str, Dict[str, Any]]:
+    """Latest position of each donor sharing in this dispatch, by donor ID."""
+    # MongoDB clears expired documents about once a minute, so leave out any it has not reached yet.
+    fresh = _now() - timedelta(seconds=LIVE_POSITION_TTL_SECONDS)
+    cursor = get_database()[LIVE_POSITIONS].find({"dispatch_id": dispatch_id, "at": {"$gt": fresh}})
+    return {d["donor_id"]: {"lat": d["lat"], "lng": d["lng"], "at": _iso(d["at"])} async for d in cursor}
+
+
 async def db_register_call_sid(call_sid: str, dispatch_id: str, donor_id: str) -> None:
     await get_database()[CALLS].update_one(
         {"_id": _call_id(dispatch_id, donor_id)},
@@ -458,6 +572,7 @@ async def db_get_dispatch(dispatch_id: str) -> Optional[dict]:
             "phone": donor.get("phone"),
             "has_app": donor.get("has_app"),
             "language": donor.get("language"),
+            "live_since": _iso(call.get("live_since")),
         }
 
     return {
@@ -497,6 +612,8 @@ async def db_update_donor_status(
     if not result.matched_count:
         return False
 
+    if status not in TRAVELLING_STATUSES:
+        await db[LIVE_POSITIONS].delete_one({"_id": _call_id(dispatch_id, donor_id)})
     if status in ACCEPT_STATUSES:
         # {field: None} also matches documents where the field is absent.
         await db[DISPATCHES].update_one(
@@ -513,6 +630,12 @@ async def db_mark_complete(dispatch_id: str, fulfilled: bool = False) -> None:
     if fulfilled:
         changes["fulfilled"] = True
     await db[DISPATCHES].update_one({"_id": dispatch_id}, {"$set": changes})
+    # Nobody is on their way to a closed request: stop every live position.
+    await db[LIVE_POSITIONS].delete_many({"dispatch_id": dispatch_id})
+    await db[CALLS].update_many(
+        {"dispatch_id": dispatch_id, "live_since": {"$ne": None}},
+        {"$set": {"live_ended_at": _now()}, "$unset": {"live_since": ""}},
+    )
     await db[DISPATCHES].update_one(
         {"_id": dispatch_id, "closed_at": None},
         {"$set": {"closed_at": _now()}},
@@ -521,6 +644,7 @@ async def db_mark_complete(dispatch_id: str, fulfilled: bool = False) -> None:
 
 async def db_remove_dispatch(dispatch_id: str) -> None:
     db = get_database()
+    await db[LIVE_POSITIONS].delete_many({"dispatch_id": dispatch_id})
     await db[CALLS].delete_many({"dispatch_id": dispatch_id})
     await db[DISPATCHES].delete_one({"_id": dispatch_id})
 
@@ -597,6 +721,15 @@ async def db_dispatch_history(hospital_id: str, since_iso: str, limit: int = 500
 
 async def db_requests_for_donor(phone: str) -> List[dict]:
     """Open requests this donor was matched to and has not yet decided on."""
+    return await _open_dispatches_for_donor(phone, OPEN_CALL_STATUSES)
+
+
+async def db_trips_for_donor(phone: str) -> List[dict]:
+    """Open requests this donor said yes to and has not donated for yet."""
+    return await _open_dispatches_for_donor(phone, TRAVELLING_STATUSES)
+
+
+async def _open_dispatches_for_donor(phone: str, statuses: List[str]) -> List[dict]:
     db = get_database()
     donor = await db[DONORS].find_one({"phone": phone}, {"_id": 1})
     if not donor:
@@ -604,7 +737,7 @@ async def db_requests_for_donor(phone: str) -> List[dict]:
 
     # Three batched queries instead of two per open call: the donor app polls
     # this endpoint, so per-call lookups added up quickly.
-    calls = [c async for c in db[CALLS].find({"donor_id": donor["_id"], "status": {"$in": OPEN_CALL_STATUSES}})]
+    calls = [c async for c in db[CALLS].find({"donor_id": donor["_id"], "status": {"$in": statuses}})]
     if not calls:
         return []
     dispatches = {
@@ -627,6 +760,7 @@ async def db_requests_for_donor(phone: str) -> List[dict]:
                 "dispatch_id": dispatch["_id"],
                 "donor_id": donor["_id"],
                 "status": call.get("status"),
+                "sharing": bool(call.get("live_since")),
                 "distance_km": call.get("distance_km"),
                 "blood_group": dispatch.get("blood_group"),
                 "units": dispatch.get("units") or 1,

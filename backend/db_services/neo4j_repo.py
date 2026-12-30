@@ -19,7 +19,7 @@ to obtain them from AuraDB.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import uuid4
 
@@ -28,6 +28,7 @@ from neo4j.exceptions import ServiceUnavailable, SessionExpired
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from backend.config import settings
+from backend.schemas.cooldown import cooldown_cutoffs
 from backend.schemas.models import Coordinates, DonorNode
 
 logger = logging.getLogger(__name__)
@@ -105,13 +106,14 @@ def _record_to_donor_node(record: dict) -> DonorNode:
         location=coordinates,
         has_app=record.get("has_app", False),
         last_donated_date=last_donated_native,
+        sex=record.get("sex"),
     )
 
 
 # -----------------------------------------------------------------------------
 # 1. FIND ELIGIBLE DONORS
 #    Called by routes.py (POST /api/dispatch) and orchestration/graph.py
-#    (query_donors_node). Spatial (10km) + cooldown (56-day) match.
+#    (query_donors_node). Spatial (10km) + cooldown (90 or 120 days) match.
 # -----------------------------------------------------------------------------
 _FIND_ELIGIBLE_DONORS_QUERY = """
 MATCH (d:Donor {blood_group: $blood_group})
@@ -121,7 +123,8 @@ WHERE point.distance(
       ) <= $radius_meters
   AND (
         d.last_donated_date IS NULL
-        OR d.last_donated_date < datetime($cooldown_cutoff)
+        OR d.last_donated_date < datetime($everyone_cutoff)
+        OR (d.sex = 'male' AND d.last_donated_date < datetime($male_cutoff))
       )
 RETURN
     d.id AS id,
@@ -131,7 +134,7 @@ RETURN
     d.language AS language,
     d.location AS location,
     d.has_app AS has_app,
-    d.last_donated_date AS last_donated_date
+    d.last_donated_date AS last_donated_date, d.sex AS sex
 ORDER BY point.distance(d.location, point({latitude: $lat, longitude: $lng})) ASC
 """
 
@@ -147,17 +150,16 @@ async def find_eligible_donors(
     lat: float,
     lng: float,
     radius_km: float = 10.0,
-    cooldown_days: int = 56,
 ) -> List[DonorNode]:
     """
     Query Neo4j for donors matching:
       - blood_group
       - within `radius_km` of (lat, lng)
-      - last_donated_date is NULL **or** > `cooldown_days` days ago
+      - recovered from the last donation (90 days for men, 120 otherwise)
 
     Returns a list of DonorNode models, closest first.
     """
-    cooldown_cutoff = (datetime.now(timezone.utc) - timedelta(days=cooldown_days)).isoformat()
+    male_cutoff, everyone_cutoff = (t.isoformat() for t in cooldown_cutoffs(datetime.now(timezone.utc)))
 
     driver = _get_driver()
     async with driver.session() as session:
@@ -167,7 +169,8 @@ async def find_eligible_donors(
             lat=lat,
             lng=lng,
             radius_meters=radius_km * 1000,
-            cooldown_cutoff=cooldown_cutoff,
+            male_cutoff=male_cutoff,
+            everyone_cutoff=everyone_cutoff,
         )
         records = [record.data() async for record in result]
 
@@ -184,7 +187,7 @@ async def find_eligible_donors(
 # -----------------------------------------------------------------------------
 # 2. UPDATE DONATION DATE
 #    Called by routes.py (POST /api/donate) after a successful transfusion.
-#    Starts the 56-day cooldown.
+#    Starts the donor's recovery window.
 # -----------------------------------------------------------------------------
 _UPDATE_DONATION_DATE_QUERY = """
 MATCH (d:Donor {id: $donor_id})
@@ -240,7 +243,7 @@ RETURN
     d.language AS language,
     d.location AS location,
     d.has_app AS has_app,
-    d.last_donated_date AS last_donated_date
+    d.last_donated_date AS last_donated_date, d.sex AS sex
 """
 
 
@@ -278,7 +281,7 @@ RETURN
     d.language AS language,
     d.location AS location,
     d.has_app AS has_app,
-    d.last_donated_date AS last_donated_date
+    d.last_donated_date AS last_donated_date, d.sex AS sex
 """
 
 
@@ -360,14 +363,15 @@ SET d.name              = $name,
     d.location            = point({latitude: $lat, longitude: $lng}),
     d.has_app             = true,
     // Never clear an existing donation date on re-registration: editing a
-    // profile used to wipe it, silently lifting the 56-day cooldown.
+    // profile used to wipe it, silently lifting the cooldown.
     d.last_donated_date  = coalesce(datetime($last_donated_date), d.last_donated_date),
-    d.push_token          = coalesce($push_token, d.push_token)
+    d.push_token          = coalesce($push_token, d.push_token),
+    d.sex                 = coalesce($sex, d.sex)
 RETURN
     d.id AS id, d.name AS name, d.phone AS phone,
     d.blood_group AS blood_group, d.language AS language,
     d.location AS location, d.has_app AS has_app,
-    d.last_donated_date AS last_donated_date
+    d.last_donated_date AS last_donated_date, d.sex AS sex
 """
 
 
@@ -387,6 +391,7 @@ async def register_donor(
     last_donated_date: Optional[str] = None,
     push_token: Optional[str] = None,
     calls_consent: Optional[bool] = None,  # accepted for API parity; consent is only stored on MongoDB
+    sex: Optional[str] = None,
 ) -> DonorNode:
     """
     Create or update a donor who registered via the mobile app.
@@ -412,6 +417,7 @@ async def register_donor(
             lng=lng,
             last_donated_date=last_donated_date,
             push_token=push_token,
+            sex=sex,
         )
         record = await result.single()
 
@@ -725,7 +731,8 @@ async def db_summary() -> list[dict]:
 _ELIGIBLE_COUNTS_QUERY = """
 MATCH (d:Donor)
 WHERE point.distance(d.location, point({latitude: $lat, longitude: $lng})) <= $radius_meters
-  AND (d.last_donated_date IS NULL OR d.last_donated_date < datetime($cooldown_cutoff))
+  AND (d.last_donated_date IS NULL OR d.last_donated_date < datetime($everyone_cutoff)
+       OR (d.sex = 'male' AND d.last_donated_date < datetime($male_cutoff)))
 RETURN d.blood_group AS blood_group, count(d) AS available
 """
 
@@ -734,7 +741,6 @@ async def db_eligible_counts_by_group(
     lat: float,
     lng: float,
     radius_km: float = 10.0,
-    cooldown_days: int = 56,
 ) -> dict[str, int]:
     """
     How many donors of each blood group could be called right now within
@@ -742,7 +748,7 @@ async def db_eligible_counts_by_group(
     matching, so the dashboard's availability numbers match what a real
     dispatch would find.
     """
-    cooldown_cutoff = (datetime.now(timezone.utc) - timedelta(days=cooldown_days)).isoformat()
+    male_cutoff, everyone_cutoff = (t.isoformat() for t in cooldown_cutoffs(datetime.now(timezone.utc)))
     driver = _get_driver()
     async with driver.session() as session:
         result = await session.run(
@@ -750,7 +756,8 @@ async def db_eligible_counts_by_group(
             lat=lat,
             lng=lng,
             radius_meters=radius_km * 1000,
-            cooldown_cutoff=cooldown_cutoff,
+            male_cutoff=male_cutoff,
+            everyone_cutoff=everyone_cutoff,
         )
         return {record["blood_group"]: record["available"] async for record in result}
 
@@ -881,6 +888,10 @@ async def db_get_hospital_by_id(id: str) -> Optional[dict]:
         return record["h"] if record else None
 
 
+async def db_set_donor_sex(phone: str, sex: str) -> bool:
+    raise NotImplementedError("Recording a donor's sex on its own needs the MongoDB data layer")
+
+
 async def db_set_calls_opt_out(phone: str, opt_out: bool) -> bool:
     raise NotImplementedError("Call opt-out needs the MongoDB data layer")
 
@@ -891,3 +902,39 @@ async def db_set_calls_paused_until(phone: str, until: Optional[datetime]) -> bo
 
 async def db_set_donor_push_token(phone: str, token: Optional[str]) -> bool:
     raise NotImplementedError("Push token updates need the MongoDB data layer")
+
+
+async def db_donors_near(lat: float, lng: float, radius_km: float, limit: int) -> List[DonorNode]:
+    raise NotImplementedError("The donor map needs the MongoDB data layer")
+
+
+async def db_get_donors(donor_ids: List[str]) -> List[DonorNode]:
+    raise NotImplementedError("The donor map needs the MongoDB data layer")
+
+
+async def db_add_donor_to_dispatch(dispatch_id: str, donor_id: str, distance_km: Optional[float]) -> bool:
+    raise NotImplementedError("Calling a donor from the map needs the MongoDB data layer")
+
+
+async def db_set_location_updates(phone: str, agreed: bool) -> bool:
+    raise NotImplementedError("Location updates need the MongoDB data layer")
+
+
+async def db_move_donor(phone: str, lat: float, lng: float) -> bool:
+    raise NotImplementedError("Location updates need the MongoDB data layer")
+
+
+async def db_set_live_sharing(dispatch_id: str, donor_id: str, sharing: bool) -> bool:
+    raise NotImplementedError("Live sharing needs the MongoDB data layer")
+
+
+async def db_set_live_position(dispatch_id: str, donor_id: str, lat: float, lng: float) -> None:
+    raise NotImplementedError("Live sharing needs the MongoDB data layer")
+
+
+async def db_live_positions(dispatch_id: str) -> dict[str, dict]:
+    raise NotImplementedError("Live sharing needs the MongoDB data layer")
+
+
+async def db_trips_for_donor(phone: str) -> List[dict]:
+    raise NotImplementedError("Trips need the MongoDB data layer")

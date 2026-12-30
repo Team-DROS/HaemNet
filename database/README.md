@@ -34,7 +34,7 @@ Donor locations use GeoJSON with **longitude first**:
 
 The donor query uses `$geoNear` and a `2dsphere` index. It matches a requested
 blood group, limits distance to a default 10 km, and excludes donors whose
-last donation is inside the configured 56-day cooldown.
+last donation is inside their cooldown (90 days for men, 120 otherwise).
 
 The recruitment layer can expand `All positive` and `All negative` into
 individual blood-group queries. It does not calculate clinical blood

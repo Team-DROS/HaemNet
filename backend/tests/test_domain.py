@@ -99,5 +99,5 @@ def test_late_webhook_never_overwrites_a_decision():
 
 def test_reregistration_preserves_last_donation_date():
     # Editing a donor profile used to SET last_donated_date = null, lifting
-    # the 56-day cooldown. The query must keep the existing value.
+    # the cooldown. The query must keep the existing value.
     assert "coalesce(datetime($last_donated_date), d.last_donated_date)" in _REGISTER_DONOR_QUERY

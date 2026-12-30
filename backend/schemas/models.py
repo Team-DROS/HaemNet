@@ -16,6 +16,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
+from backend.schemas.cooldown import Sex, available_from
+
 logger = logging.getLogger(__name__)
 
 
@@ -160,8 +162,12 @@ class DonorNode(BaseModel):
     location: Coordinates
     has_app: bool = False
     last_donated_date: Optional[datetime] = None
+    # Decides how long the donor recovers. None: never asked (joined before the app asked).
+    sex: Optional[Sex] = None
     calls_opt_out: bool = False
     # The donor asked for no calls until this time ("not available this week"). None means available.
+    # Agreed that the app may update their saved location when they open it.
+    location_updates: bool = False
     calls_paused_until: Optional[datetime] = None
 
     @field_validator("language", mode="before")
@@ -170,15 +176,15 @@ class DonorNode(BaseModel):
         return normalise_language(v.value if isinstance(v, DonorLanguage) else v)
 
     @property
+    def available_from(self) -> Optional[datetime]:
+        """When the recovery window after the last donation ends. None without a donation on record."""
+        return available_from(self.last_donated_date, self.sex)
+
+    @property
     def is_eligible(self) -> bool:
-        """Check the 56-day (8-week) medical cooldown rule."""
-        if self.last_donated_date is None:
-            return True
-        last = self.last_donated_date
-        if last.tzinfo is None:  # stored datetimes are aware; older payloads may be naive UTC
-            last = last.replace(tzinfo=timezone.utc)
-        delta = datetime.now(timezone.utc) - last
-        return delta.days > 56
+        """Whether the donor has recovered from their last donation (90 days for men, 120 otherwise)."""
+        ready = self.available_from
+        return ready is None or ready < datetime.now(timezone.utc)
 
 
 class DonationLog(BaseModel):
@@ -207,6 +213,7 @@ class DonorRegistration(BaseModel):
     language: str = Field(default="english", description="Preferred language for AI voice")
     lat: float = Field(..., description="Latitude")
     lng: float = Field(..., description="Longitude")
+    sex: Optional[Sex] = Field(default=None, description="Sets the recovery time between donations")
     calls_consent: Optional[bool] = Field(
         default=None,
         description="True when the donor ticked consent to automated emergency calls; stored with a timestamp",

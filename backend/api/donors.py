@@ -18,6 +18,7 @@ from backend.db_services import (
     register_donor,
 )
 from backend.dispatch_store import dispatch_store
+from backend.schemas.cooldown import Sex
 from backend.schemas.models import (
     TERMINAL_OR_DECIDED,
     CallStatus,
@@ -27,6 +28,7 @@ from backend.schemas.models import (
     normalise_language,
 )
 from backend.services.donor_availability import MAX_PAUSE_DAYS, is_paused, pause_calls
+from backend.services.donor_profile import recovery_summary, save_sex
 from backend.services.donor_push import save_push_token
 from backend.services.geo import estimate_eta_minutes
 from backend.services.phone import phone_variants
@@ -58,6 +60,7 @@ async def register_new_donor(payload: DonorRegistration, donor_phone: str = Depe
             lat=payload.lat,
             lng=payload.lng,
             calls_consent=payload.calls_consent,
+            sex=payload.sex.value if payload.sex else None,
         )
         return {"status": "ok", "message": "Donor successfully registered"}
     except Exception as exc:
@@ -83,6 +86,20 @@ async def set_call_preference(payload: CallPreference, donor_phone: str = Depend
         raise HTTPException(status_code=404, detail="Complete your donor profile first")
     logger.info("Donor …%s set calls_opt_out=%s", donor_phone[-4:], payload.opt_out)
     return {"status": "ok", "calls_opt_out": payload.opt_out}
+
+
+# ── POST /api/donor/sex ────────────────────────────────────────────
+
+
+class SexUpdate(BaseModel):
+    sex: Sex
+
+
+@router.post("/donor/sex")
+async def set_sex(payload: SexUpdate, donor_phone: str = Depends(get_current_donor)):
+    """Record the donor's sex. It only sets how long they rest between donations."""
+    donor = await save_sex(donor_phone, payload.sex)
+    return {"status": "ok", **recovery_summary(donor)}
 
 
 # ── POST /api/donor/availability ───────────────────────────────────
@@ -148,7 +165,9 @@ async def get_donor_profile(phone: str, donor_phone: str = Depends(get_current_d
                 "phone": donor.phone,
                 "blood_group": donor.blood_group,
                 "last_donated_date": donor.last_donated_date.isoformat() if donor.last_donated_date else None,
+                **recovery_summary(donor),
                 "calls_opt_out": donor.calls_opt_out,
+                "location_updates": donor.location_updates,
                 # Only a break still in effect is reported; an expired one reads as available.
                 "calls_paused_until": donor.calls_paused_until.isoformat()
                 if donor.calls_paused_until and is_paused(donor)

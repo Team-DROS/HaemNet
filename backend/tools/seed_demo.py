@@ -99,7 +99,7 @@ async def seed(args) -> None:
         group = "O-" if i % 4 == 0 else random.choice(GROUPS)
         lat, lng = _offset(args.lat, args.lng, random.uniform(0.4, args.radius_km), random.uniform(0, 360))
         last_donated = None
-        if i % 7 == 3:  # a few are inside the 56-day recovery window
+        if i % 7 == 3:  # a few are inside the recovery window
             last_donated = (datetime.now(timezone.utc) - timedelta(days=random.randint(5, 40))).isoformat()
         await register_donor(
             name=NAMES[i % len(NAMES)],
@@ -109,6 +109,7 @@ async def seed(args) -> None:
             lat=lat,
             lng=lng,
             last_donated_date=last_donated,
+            sex=random.choice(["male", "female"]),
         )
         created += 1
 

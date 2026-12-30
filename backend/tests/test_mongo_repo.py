@@ -371,3 +371,86 @@ async def test_paused_donors_are_skipped_until_the_break_ends(db):
     await mongo_repo.db_set_calls_paused_until("+919000000001", None)
     assert (await mongo_repo.get_donor_by_phone("+919000000001")).calls_paused_until is None
     assert await mongo_repo.db_set_calls_paused_until("+919999999999", None) is False
+
+
+# ── recovery by sex, the donor map and live positions ─────────────
+
+
+async def test_matching_waits_90_days_for_men_and_120_for_everyone_else(db):
+    def ago(days):
+        return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+
+    cases = [("male", 91), ("male", 89), ("female", 121), ("female", 91), ("undisclosed", 91), (None, 121), (None, 91)]
+    for i, (sex, days) in enumerate(cases):
+        phone = f"+91900000010{i}"
+        await seed_donor(phone=phone, km=1 + i, last_donated=ago(days))
+        if sex:
+            assert await mongo_repo.db_set_donor_sex(phone, sex) is True
+    found = await mongo_repo.find_eligible_donors("O-", HOSP_LAT, HOSP_LNG)
+    assert [d.phone[-1] for d in found] == ["0", "2", "5"]
+    assert all(d.is_eligible for d in found)
+    assert await mongo_repo.db_eligible_counts_by_group(HOSP_LAT, HOSP_LNG) == {"O-": 3}
+    edited = await seed_donor(phone="+919000000100", name="New Name")  # an older app sends no sex
+    assert edited.sex.value == "male"
+    assert await mongo_repo.db_set_donor_sex("+919999999999", "male") is False
+
+
+async def test_the_map_lists_everyone_near_and_moves_only_donors_who_agreed(db):
+    near = await seed_donor(phone="+919000000001", km=1.0)
+    resting = await seed_donor(phone="+919000000002", km=2.0, last_donated=datetime.now(timezone.utc).isoformat())
+    far = await seed_donor(phone="+919000000003", km=40.0)
+    listed = await mongo_repo.db_donors_near(HOSP_LAT, HOSP_LNG, 10.0, 500)
+    assert [d.id for d in listed] == [near.id, resting.id]
+    assert len(await mongo_repo.db_donors_near(HOSP_LAT, HOSP_LNG, 10.0, 1)) == 1
+    assert {d.id for d in await mongo_repo.db_get_donors([str(near.id), str(far.id), "gone"])} == {near.id, far.id}
+
+    assert await mongo_repo.db_move_donor(near.phone, HOSP_LAT, HOSP_LNG) is False
+    assert await mongo_repo.db_set_location_updates(near.phone, True) is True
+    assert await mongo_repo.db_move_donor(near.phone, HOSP_LAT, HOSP_LNG) is True
+    moved = await mongo_repo.get_donor_by_phone(near.phone)
+    assert moved.location.lat == HOSP_LAT and moved.location_updates is True
+
+
+async def test_live_positions_follow_the_trip_and_leave_nothing_behind(db):
+    await db[mongo_repo.LIVE_POSITIONS].delete_many({})
+    donor = await seed_donor()
+    donor_id = str(donor.id)
+    await mongo_repo.db_create_dispatch("dp-1", "HOSP-1001", "O-", HOSP_LAT, HOSP_LNG, [])
+    assert await mongo_repo.db_add_donor_to_dispatch("dp-1", donor_id, 1.0) is True
+    assert await mongo_repo.db_add_donor_to_dispatch("dp-1", donor_id, 1.0) is False
+    assert await mongo_repo.db_trips_for_donor(donor.phone) == []
+
+    await mongo_repo.db_update_donor_status("dp-1", donor_id, "en_route")
+    await mongo_repo.db_set_live_sharing("dp-1", donor_id, True)
+    await mongo_repo.db_set_live_position("dp-1", donor_id, 13.0, 80.0)
+    await mongo_repo.db_set_live_position("dp-1", donor_id, 13.1, 80.1)
+    assert (await mongo_repo.db_live_positions("dp-1"))[donor_id]["lat"] == 13.1
+    assert await db[mongo_repo.LIVE_POSITIONS].count_documents({}) == 1  # the latest only, no trail
+    assert (await mongo_repo.db_trips_for_donor(donor.phone))[0]["sharing"] is True
+
+    await mongo_repo.db_set_live_sharing("dp-1", donor_id, False)
+    assert await mongo_repo.db_live_positions("dp-1") == {}
+
+    # Donating, closing the request and deleting the account each clear it too.
+    async def share_again():
+        await mongo_repo.db_set_live_sharing("dp-1", donor_id, True)
+        await mongo_repo.db_set_live_position("dp-1", donor_id, 13.0, 80.0)
+
+    await share_again()
+    await mongo_repo.db_update_donor_status("dp-1", donor_id, "donated")
+    assert await db[mongo_repo.LIVE_POSITIONS].count_documents({}) == 0
+    await share_again()
+    await mongo_repo.db_mark_complete("dp-1")
+    assert await db[mongo_repo.LIVE_POSITIONS].count_documents({}) == 0
+    assert (await mongo_repo.db_get_dispatch("dp-1"))["donors"][donor_id]["live_since"] is None
+    await share_again()
+    await mongo_repo.delete_donor(donor.phone)
+    assert await db[mongo_repo.LIVE_POSITIONS].count_documents({}) == 0
+
+
+async def test_an_old_live_position_is_not_shown_while_it_waits_to_be_cleared(db):
+    old = datetime.now(timezone.utc) - timedelta(seconds=mongo_repo.LIVE_POSITION_TTL_SECONDS + 5)
+    await db[mongo_repo.LIVE_POSITIONS].replace_one(
+        {"_id": "dp-9:d1"}, {"dispatch_id": "dp-9", "donor_id": "d1", "lat": 1, "lng": 1, "at": old}, upsert=True
+    )
+    assert await mongo_repo.db_live_positions("dp-9") == {}

@@ -65,6 +65,13 @@ class FakeStore:
         self.dispatches[dispatch_id]["fulfilled"] = fulfilled
         self.completed.append(dispatch_id)
 
+    async def add_donor(self, dispatch_id, donor_id, distance_km):
+        donors = self.dispatches[dispatch_id]["donors"]
+        if donor_id in donors:
+            return False
+        donors[donor_id] = donor(donor_id, "", distance_km=distance_km)
+        return True
+
     async def register_call(self, call_id, dispatch_id, donor_id):
         self.registered_calls = getattr(self, "registered_calls", []) + [(call_id, dispatch_id, donor_id)]
 
@@ -289,6 +296,15 @@ def _reset_call_retries():
     from backend.services import call_retry
 
     call_retry.reset_for_tests()
+
+
+@pytest.fixture(autouse=True)
+def _reset_map_limits():
+    from backend.api import donor_map
+    from backend.services import manual_call
+
+    donor_map._map_reads.clear()
+    manual_call.reset_for_tests()
 
 
 @pytest.fixture(autouse=True)

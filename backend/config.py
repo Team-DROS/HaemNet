@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     # Most donors called for one request, and most requests per hospital per day.
     max_donors_per_dispatch: int = 50
     max_dispatches_per_hospital_day: int = 30
+    # Most donors one hospital can call by hand from the map per rolling 24 hours.
+    max_manual_calls_per_hospital_day: int = 50
 
     # ── Donor phone verification (one-time code by SMS) ──────────
     # When true, creating a donor account needs a verified phone number. Keep false until the

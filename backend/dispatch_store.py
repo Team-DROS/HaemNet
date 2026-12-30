@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from backend.db_services import (
     db_active_count,
     db_active_dispatch_ids,
+    db_add_donor_to_dispatch,
     db_create_dispatch,
     db_dispatch_history,
     db_get_by_call_sid,
@@ -73,6 +74,10 @@ class DispatchStore:
             address=address,
         )
         logger.info("Dispatch %s registered with %d donors", dispatch_id, len(donors))
+
+    async def add_donor(self, dispatch_id: str, donor_id: str, distance_km: Optional[float]) -> bool:
+        """Add one donor to an open dispatch. False if they were already on it."""
+        return await db_add_donor_to_dispatch(dispatch_id, donor_id, distance_km)
 
     async def register_call(self, call_sid: str, dispatch_id: str, donor_id: str) -> None:
         """Map a Twilio call SID to a dispatch + donor pair."""

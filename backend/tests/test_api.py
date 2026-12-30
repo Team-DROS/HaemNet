@@ -137,7 +137,11 @@ def fake_donation_date(monkeypatch):
     async def ok(**kwargs):
         return True
 
+    async def days(donor_id):
+        return 90
+
     monkeypatch.setattr(dispatches, "update_donation_date", ok)
+    monkeypatch.setattr(dispatches, "recovery_days", days)
 
 
 def test_donation_closes_dispatch_once_units_are_met(client, auth_headers, store, broadcasts, fake_donation_date):
@@ -154,6 +158,8 @@ def test_donation_closes_dispatch_once_units_are_met(client, auth_headers, store
         "/api/donate", headers=auth_headers, json={"donor_id": "d1", "hospital_id": HOSPITAL, "dispatch_id": "dp-1"}
     )
     assert first.json()["dispatch_fulfilled"] is False
+    wait = datetime.fromisoformat(first.json()["cooldown_until"]) - datetime.now(timezone.utc)
+    assert wait.days in (89, 90)
     assert store.dispatches["dp-1"]["donors"]["d1"]["status"] == "donated"
 
     second = client.post(

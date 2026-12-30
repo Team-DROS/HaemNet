@@ -25,10 +25,14 @@ def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(a))
 
 
+def travel_minutes(distance_km: float) -> int:
+    """Rough minutes on the road for a straight-line distance."""
+    # Straight-line distance understates road distance by roughly 30%.
+    return int(math.ceil(distance_km * 1.3 / _URBAN_AVG_SPEED_KMH * 60))
+
+
 def estimate_eta_minutes(distance_km: Optional[float]) -> Optional[int]:
     """Rough travel-time estimate from straight-line distance, or None."""
     if distance_km is None:
         return None
-    # Straight-line distance understates road distance by roughly 30%.
-    road_km = distance_km * 1.3
-    return int(math.ceil(_PREP_MINUTES + road_km / _URBAN_AVG_SPEED_KMH * 60))
+    return _PREP_MINUTES + travel_minutes(distance_km)

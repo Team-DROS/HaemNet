@@ -27,6 +27,7 @@ from backend.schemas.models import (
 from backend.services import hospital_platform as hp
 from backend.services.call_guard import release_daily_quota, reserve_daily_quota
 from backend.services.dispatching import plan_dispatch
+from backend.services.donor_profile import recovery_days
 from backend.services.hospital_location import hospital_coordinates
 
 logger = logging.getLogger(__name__)
@@ -68,7 +69,7 @@ def _public_dispatch(dispatch: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-async def _owned_dispatch(dispatch_id: str, hospital_id: str) -> Dict[str, Any]:
+async def owned_dispatch(dispatch_id: str, hospital_id: str) -> Dict[str, Any]:
     """Load a dispatch, 404 if missing, 403 if it belongs to another hospital."""
     dispatch = await dispatch_store.get_dispatch(dispatch_id)
     if not dispatch:
@@ -91,7 +92,7 @@ async def trigger_dispatch(
     """
     Raise an emergency request.
 
-    Finds eligible donors (blood group, distance, 56-day cooldown, not opted out),
+    Finds eligible donors (blood group, distance, recovery period, not opted out),
     starts the call pipeline in the background and returns at once with the
     dispatch ID and donor count. The request is always recorded against the
     authenticated hospital, never the ``hospital_id`` in the body.
@@ -273,7 +274,7 @@ async def close_dispatch(
     dispatch_id: str, hospital_id: str = Depends(get_current_hospital), actor: str = Depends(get_actor)
 ):
     """Mark a dispatch as finished (fulfilled or cancelled by the hospital)."""
-    await _owned_dispatch(dispatch_id, hospital_id)
+    await owned_dispatch(dispatch_id, hospital_id)
     await dispatch_store.mark_complete(dispatch_id)
     await manager.broadcast_raw(dispatch_id, {"type": "dispatch_closed"})
     await hp.audit(hospital_id, actor, "dispatch_closed", dispatch_id)
@@ -291,23 +292,21 @@ async def log_donation(
 ):
     """
     Called by hospital staff after a successful transfusion.
-    Updates the donor's `last_donated_date`, activating
-    the 56-day medical cooldown.
+    Updates the donor's `last_donated_date`, which starts their recovery
+    period (90 days for men, 120 otherwise).
 
     When ``dispatch_id`` is given, the donor is also marked as donated in
     that dispatch, and the dispatch closes itself once enough units are in.
     """
     dispatch_id = payload.dispatch_id
-    dispatch = await _owned_dispatch(dispatch_id, hospital_id) if dispatch_id else None
+    dispatch = await owned_dispatch(dispatch_id, hospital_id) if dispatch_id else None
     # Check before touching the donor record. A wrong donor ID must not put an
-    # unrelated donor on a 56-day cooldown and then fail on the dispatch roster.
+    # unrelated donor on a cooldown and then fail on the dispatch roster.
     if dispatch is not None and payload.donor_id not in (dispatch.get("donors") or {}):
         raise HTTPException(status_code=404, detail="Donor was not matched to this request")
 
-    success = await update_donation_date(
-        donor_id=payload.donor_id,
-        donated_at=datetime.now(timezone.utc),
-    )
+    donated_at = datetime.now(timezone.utc).replace(microsecond=0)
+    success = await update_donation_date(donor_id=payload.donor_id, donated_at=donated_at)
 
     if not success:
         raise HTTPException(status_code=500, detail="Failed to update donation record.")
@@ -347,10 +346,11 @@ async def log_donation(
             await dispatch_store.mark_complete(dispatch_id, fulfilled=True)
             await manager.broadcast_raw(dispatch_id, {"type": "dispatch_fulfilled"})
 
+    days = await recovery_days(payload.donor_id)
     return {
         "status": "ok",
         "donor_id": payload.donor_id,
-        "cooldown_until": (datetime.now(timezone.utc).replace(microsecond=0) + timedelta(days=56)).isoformat(),
+        "cooldown_until": (donated_at + timedelta(days=days)).isoformat(),
         "dispatch_fulfilled": fulfilled,
-        "message": "Donation recorded. Donor is now on 56-day cooldown.",
+        "message": f"Donation recorded. This donor can donate again in {days} days.",
     }

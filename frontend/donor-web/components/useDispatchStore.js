@@ -75,7 +75,7 @@ function donorEvent(donor, status, at, eta) {
     case 'en_route':
     case 'completed': return { at, tone: 'green', kind: 'route', title: `${name} en route`, sub: eta != null ? `Directions sent · ETA ${eta} min` : 'Directions sent' };
     case 'declined': return { at, tone: 'muted', kind: 'call', title: `${name} declined`, sub: 'Removed from this request' };
-    case 'donated': return { at, tone: 'green', kind: 'donated', title: `Donation recorded · ${name}`, sub: '56-day cooldown started' };
+    case 'donated': return { at, tone: 'green', kind: 'donated', title: `Donation recorded · ${name}`, sub: 'Recovery period started' };
     default: return null;
   }
 }
@@ -93,6 +93,8 @@ function applyDonorUpdate(em, msg) {
     eta: msg.eta_minutes ?? prev?.eta ?? null,
     distance: msg.distance_km ?? prev?.distance ?? null,
     language: msg.language || prev?.language || null,
+    live: ACCEPTED.has(msg.status) && msg.status !== 'donated' ? prev?.live ?? null : null,
+    arrived: prev?.arrived ?? false,
     answered: !!(prev?.answered || ANSWERED.has(msg.status) || (prev?.status === 'answered')),
     updatedAt: at,
   };
@@ -116,6 +118,25 @@ function applyDonorUpdate(em, msg) {
   }
   const event = donorEvent(donor, msg.status, at, donor.eta);
   return event ? pushEvent(next, { ...event, donorId: donor.id }) : next;
+}
+
+// Apply a donor's movement on the way to the hospital. Positions are kept in memory only.
+export function applyDonorMovement(em, msg) {
+  const donor = em.donors[msg.donor_id];
+  if (!donor || em.closed) return em;
+  const put = (fields) => ({ ...em, donors: { ...em.donors, [msg.donor_id]: { ...donor, ...fields } } });
+  if (msg.type === 'donor_location') {
+    return put({
+      live: { lat: msg.lat, lng: msg.lng, at: msg.timestamp },
+      distance: msg.distance_km ?? donor.distance, eta: msg.eta_minutes ?? donor.eta,
+    });
+  }
+  if (msg.type === 'donor_arrived') {
+    return pushEvent(put({ live: null, arrived: true, distance: 0, eta: 0 }), {
+      at: toMs(msg.timestamp), tone: 'green', kind: 'route', donorId: donor.id, title: `${donor.name} has arrived`, sub: 'Live location stopped',
+    });
+  }
+  return put({ live: null }); // donor_location_stopped
 }
 
 function fromServerDispatch(d) {
@@ -337,6 +358,8 @@ export function useDispatchStore() {
           { at, tone: 'muted', kind: 'system', title: 'Request closed by hospital', sub: 'No further calls will be placed' });
       } else if (msg.type === 'error') {
         next = pushEvent(em, { at, tone: 'red', kind: 'error', title: 'Dispatch pipeline error', sub: msg.message || 'Unknown error' });
+      } else if (msg.type === 'donor_location' || msg.type === 'donor_arrived' || msg.type === 'donor_location_stopped') {
+        next = applyDonorMovement(em, msg);
       } else if (msg.donor_id && msg.status) {
         next = applyDonorUpdate(em, msg);
       }
@@ -523,7 +546,7 @@ export function useDispatchStore() {
         ...em, bloodGroup, units, urgency, address, patient, createdAt, matched: data.donors_matched,
       };
       next = pushEvent(next, { at: createdAt, tone: 'red', kind: 'trigger', title: 'Emergency triggered', sub: `${bg(bloodGroup)} × ${units} unit${units > 1 ? 's' : ''} · ${urgency}` });
-      next = pushEvent(next, { at: createdAt + 1, tone: 'violet', kind: 'match', title: `${data.donors_matched} compatible donors matched`, sub: 'Graph match · blood group, 10 km, 56-day cooldown' });
+      next = pushEvent(next, { at: createdAt + 1, tone: 'violet', kind: 'match', title: `${data.donors_matched} compatible donors matched`, sub: 'Blood group, within 10 km, recovered from last donation' });
       // Keep any ringing events that raced ahead of this response on top.
       next.events.sort((a, b) => b.at - a.at);
       return next;
@@ -539,6 +562,16 @@ export function useDispatchStore() {
     });
   }, [request]);
 
+  const loadMap = useCallback(
+    (dispatchId) => request(`/api/map${dispatchId ? `?dispatch_id=${encodeURIComponent(dispatchId)}` : ''}`),
+    [request],
+  );
+
+  // `target` is { donor_id } for a donor on the request or { ref } for an unnamed dot on the map.
+  const callDonor = useCallback(async (emergencyId, target) => (
+    await request(`/api/dispatches/${emergencyId}/call`, { method: 'POST', body: target })
+  ).donor_id, [request]);
+
   const closeEmergency = useCallback(async (emergencyId) => {
     await request(`/api/dispatches/${emergencyId}/close`, { method: 'POST' });
     update(emergencyId, (em) => (em.closed ? em : pushEvent({ ...em, closed: true, closedAt: Date.now() },
@@ -549,6 +582,6 @@ export function useDispatchStore() {
     booting, profile, login, loginStaff, listStaff, addStaff, removeStaff, register, refreshProfile, uploadDocument, resendVerification, logout, notice, setNotice,
     emergencies, ordered, selectedId, setSelectedId, selected: selectedId ? emergencies[selectedId] : null,
     history, wsState, health, availability, now,
-    triggerDispatch, markDonated, closeEmergency, refreshAvailability, refreshHistory, reconnect: connect,
+    triggerDispatch, markDonated, closeEmergency, loadMap, callDonor, refreshAvailability, refreshHistory, reconnect: connect,
   };
 }

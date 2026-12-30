@@ -194,7 +194,7 @@ function NetworkVisual() {
 
       <View style={s.props}>
         <Prop icon={<Network size={16} color={color.violet} />} title="Match in one query"
-          body="Blood group, distance and the 56-day cooldown resolved together in the donor graph." />
+          body="Blood group, distance and recovery time since the last donation, checked together." />
         <Prop icon={<Mic size={16} color={color.blue} />} title="Call everyone at once"
           body="AI voice calls every eligible donor concurrently, in English, Hindi or Tamil." />
         <Prop icon={<Navigation size={16} color={color.green} />} title="Track every answer live"

@@ -132,7 +132,7 @@ export default function NewRequestDrawer({ visible, onClose, store, onCreated })
                 <>
                   <PreRow label={`Eligible ${bg(form.bloodGroup)} donors within ${store.availability.data.radius_km} km`}
                     value={String(available ?? 0)} tone={available ? undefined : 'red'} />
-                  <PreRow label="Rule applied" value="Blood group · distance · 56-day cooldown" small />
+                  <PreRow label="Rule applied" value="Blood group · distance · recovery time" small />
                   {available === 0 && (
                     <Text style={[s.preNote, { color: color.redText }]}>No eligible donors of this group nearby. The request will return no matches.</Text>
                   )}

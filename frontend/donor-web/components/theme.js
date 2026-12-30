@@ -59,6 +59,9 @@ export function applyWebTheme(theme) {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return;
   const palette = theme === 'dark' ? dark : light;
   Object.entries(palette).forEach(([key, value]) => document.documentElement.style.setProperty(`--hn-${key}`, value));
+  document.documentElement.style.setProperty('--hn-map-filter', theme === 'dark'
+    ? 'invert(1) hue-rotate(180deg) saturate(.35) brightness(.85) contrast(.9)'
+    : 'saturate(.35) contrast(.95) brightness(1.03)');
   document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'light';
   try { window.localStorage.setItem('haemnet-theme', theme); } catch { /* storage may be unavailable */ }
 }

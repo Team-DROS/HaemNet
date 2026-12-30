@@ -1,84 +1,120 @@
-// Dispatch Map: where the request is, who is within reach, and who is coming.
+// Dispatch Map: which donors are near, who is being called, and who is on the way.
 //
-// Donor coordinates never leave the server (the dashboard only receives each
-// donor's distance), so donors are shown by distance band rather than as
-// pins on the map. The map itself shows the hospital's real location.
+// Donors who are not part of the request are unnamed dots, and everyone is placed within about
+// 1 km until they say yes and share their trip. The server enforces both; see backend/services/donor_map.py.
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Map as MapIcon } from '../Icons';
-import { bg, color, font, STATUS, toneColor, toneText } from '../theme';
-import { EmptyState, formatElapsed, Label, LiveDot, Mono, Num, Panel, Pill, StatusCell } from '../ui';
+import DonorMap from '../map/DonorMap';
+import {
+  ALL_GROUPS, countByGroup, dotCall, eligibility, filterDots, mergeMatched, requestGroups, sortDots,
+} from '../map/mapData';
+import { useDonorMap } from '../map/useDonorMap';
+import { bg, BLOOD_GROUPS, color, font, STATUS, toneColor, toneText } from '../theme';
+import {
+  Button, EmptyState, formatElapsed, Label, LiveDot, Mono, Num, Pill, Segmented, StatusCell,
+} from '../ui';
 import { summarize } from '../useDispatchStore';
 
-const BANDS = [
-  { key: 'b2', label: '0–2 km', max: 2 },
-  { key: 'b5', label: '2–5 km', max: 5 },
-  { key: 'b10', label: '5–10 km', max: 10.5 },
-];
-
-const GROUPS = [
-  { key: 'confirmed', label: 'Confirmed', tone: 'green', match: (st) => ['accepted', 'en_route', 'completed', 'donated'].includes(st) },
-  { key: 'contacting', label: 'Contacting', tone: 'blue', match: (st) => st === 'ringing' || st === 'answered' },
-  { key: 'unavailable', label: 'Unavailable', tone: 'muted', match: (st) => st === 'no_answer' || st === 'declined' },
-];
+const NONE = [];
+const LISTED = 60; // rows in the donor list; the map shows everyone
 
 export default function DispatchMap({ store, compact }) {
   const { selected: em } = store;
-  const [donorId, setDonorId] = useState(null);
+  const [browsing, setBrowsing] = useState(false);
+  const request = browsing ? null : em;
+  const { data, error, refresh } = useDonorMap(store.loadMap, request);
+  const [filter, setFilter] = useState(null); // null: the groups this request calls, or everyone
+  const [selection, setSelection] = useState(null); // { donorId } on the request, or { ref } for a dot
 
+  const requestId = request?.id;
+  const carry = useRef(null); // a donor just called from "All donors nearby", kept when the view switches
+  useEffect(() => { setFilter(null); setSelection(carry.current); carry.current = null; }, [requestId]);
+
+  const called = request ? requestGroups(request.bloodGroup) : null;
+  const shown = filter ?? (called || ALL_GROUPS);
+  const shownKey = Array.isArray(shown) ? shown.join() : shown;
+  const dots = useMemo(
+    () => filterDots(data?.nearby, shownKey === ALL_GROUPS ? ALL_GROUPS : shownKey.split(',')), [data, shownKey],
+  );
+  const matchedRows = data?.requestId === requestId ? data?.matched : NONE;
+  const liveDonors = request?.donors;
+  const pins = useMemo(() => mergeMatched(matchedRows, liveDonors), [matchedRows, liveDonors]);
   const donors = useMemo(
-    () => (em ? Object.values(em.donors).sort((a, b) => (a.distance ?? 99) - (b.distance ?? 99)) : []),
-    [em],
+    () => (liveDonors ? Object.values(liveDonors).sort((a, b) => (a.distance ?? 99) - (b.distance ?? 99)) : NONE),
+    [liveDonors],
   );
-  useEffect(() => {
-    if (!donors.find((d) => d.id === donorId)) {
-      const first = donors.find((d) => GROUPS[0].match(d.status)) || donors[0];
-      setDonorId(first?.id || null);
-    }
-  }, [donors, donorId]);
+  const select = useCallback((next) => setSelection(next), []);
 
-  if (!em) {
-    return (
-      <View style={{ flex: 1, padding: 22 }}>
-        <Panel style={{ flex: 1, justifyContent: 'center' }}>
-          <EmptyState icon={<MapIcon size={26} color={color.faint} />} title="No request selected"
-            body="Trigger an emergency from the Command Center to see its donor network here." />
-        </Panel>
-      </View>
-    );
-  }
+  const dot = selection?.ref ? data?.nearby.find((d) => d.ref === selection.ref) : null;
+  const donor = selection?.donorId ? donors.find((d) => d.id === selection.donorId) : null;
+  const call = async (target) => {
+    const id = await store.callDonor(em.id, target);
+    if (browsing) { carry.current = { donorId: id }; setBrowsing(false); return; }
+    setSelection({ donorId: id });
+    refresh();
+  };
 
-  const donor = donors.find((d) => d.id === donorId);
-  const location = em.address ? `${em.address}, ${store.profile.location || ''}` : store.profile.location || store.profile.name;
-
-  const content = (
-    <>
-      <RequestColumn store={store} donors={donors} donorId={donorId} setDonorId={setDonorId} compact={compact} />
-      <View style={[s.mapCol, compact && { height: 520 }]}>
-        <HospitalMap query={location} coords={store.availability.data} />
-        <MapOverlay em={em} store={store} donors={donors} />
-      </View>
-      <DonorDetail em={em} donor={donor} compact={compact} />
-    </>
+  const list = (
+    <View style={[s.left, compact && { width: '100%', borderRightWidth: 0, borderBottomWidth: 1 }]}>
+      {em ? (
+        <Segmented style={{ margin: 16, marginBottom: 0 }} value={browsing ? 'all' : 'request'} onChange={(v) => setBrowsing(v === 'all')}
+          options={[{ value: 'request', label: 'This request' }, { value: 'all', label: 'All donors nearby' }]} />
+      ) : null}
+      {request ? (
+        <RequestColumn store={store} donors={donors} donorId={donor?.id} onSelect={select} compact={compact} />
+      ) : (
+        <NearbyColumn data={data} dots={dots} filter={shown} onFilter={setFilter} selectedRef={dot?.ref} onSelect={select} compact={compact} />
+      )}
+    </View>
+  );
+  const map = (
+    <View style={[s.mapCol, compact ? { height: 520 } : { flex: 1 }]}>
+      {data ? (
+        <DonorMap hospital={data.hospital} hospitalName={store.profile.name || 'the hospital'} radiusKm={data.radius_km}
+          dots={dots} pins={pins} focus={requestId || null} selected={selection} onSelect={select} />
+      ) : (
+        <View style={s.mapMessage}>
+          <Text style={s.small}>{error || 'Loading the map…'}</Text>
+          {error ? <Button variant="secondary" onPress={refresh} style={{ marginTop: 12 }}>Try again</Button> : null}
+        </View>
+      )}
+      {data ? <MapOverlay request={request} store={store} data={data} dots={dots} shown={shown} called={called} onFilter={setFilter} error={error} /> : null}
+    </View>
+  );
+  const details = (
+    <View style={[s.right, compact && { width: '100%', borderLeftWidth: 0 }]}>
+      {donor ? <DonorDetail em={request} donor={donor} row={pins.find((p) => p.donor_id === donor.id)} onCall={call} />
+        : dot ? <DotDetail key={dot.ref} dot={dot} request={em} onCall={call} />
+          : <EmptyState title="Select a donor" body="Pick a donor on the map or from the list to see their distance, whether they can donate, and to call them." />}
+    </View>
   );
 
+  // Stacked: the map comes first, then whoever was picked on it, then the list.
   return compact ? (
-    <ScrollView contentContainerStyle={{ gap: 0 }}>{content}</ScrollView>
+    <ScrollView>
+      {map}
+      {donor || dot ? details : null}
+      {list}
+    </ScrollView>
   ) : (
-    <View style={s.body}>{content}</View>
+    <View style={s.body}>
+      {list}
+      {map}
+      {details}
+    </View>
   );
 }
 
 // ── Left: request + donors by distance ───────────────────────────
 
-function RequestColumn({ store, donors, donorId, setDonorId, compact }) {
+function RequestColumn({ store, donors, donorId, onSelect, compact }) {
   const em = store.selected;
   const sm = summarize(em);
   const open = store.ordered.filter((e) => !e.closed);
 
   return (
-    <View style={[s.left, compact && { width: '100%', borderRightWidth: 0, borderBottomWidth: 1 }]}>
+    <View style={{ flex: compact ? undefined : 1, minHeight: 0 }}>
       <View style={{ padding: 16 }}>
         <Label>ACTIVE EMERGENCIES</Label>
         <View style={{ gap: 8, marginTop: 11 }}>
@@ -109,7 +145,7 @@ function RequestColumn({ store, donors, donorId, setDonorId, compact }) {
 
       <View style={s.leftDivider} />
       <View style={[s.row, { justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }]}>
-        <Label>DONORS IN RANGE · {donors.length}</Label>
+        <Label>DONORS CALLED · {donors.length}</Label>
         <Text style={s.small}>{sm.accepted} confirmed</Text>
       </View>
       <ScrollView style={{ flex: 1, maxHeight: compact ? 320 : undefined }}>
@@ -117,7 +153,7 @@ function RequestColumn({ store, donors, donorId, setDonorId, compact }) {
           const meta = STATUS[d.status] || { tone: 'muted', label: d.status };
           const active = d.id === donorId;
           return (
-            <Pressable key={d.id} onPress={() => setDonorId(d.id)} accessibilityRole="button"
+            <Pressable key={d.id} onPress={() => onSelect({ donorId: d.id })} accessibilityRole="button"
               accessibilityState={{ selected: active }}
               style={({ hovered }) => [s.donorRow, active && { backgroundColor: color.selected }, hovered && !active && { backgroundColor: color.surface2 }]}>
               <LiveDot tone={meta.tone} size={8} pulse={!!meta.live} />
@@ -134,80 +170,115 @@ function RequestColumn({ store, donors, donorId, setDonorId, compact }) {
   );
 }
 
-// ── Centre: real map of the hospital + distance bands ────────────
+// ── Left, with no request: donors nearby by blood group ──────────
 
-function HospitalMap({ query, coords }) {
-  if (Platform.OS !== 'web') {
-    return <View style={s.mapFallback}><Text style={s.small}>Map is available on the web dashboard.</Text></View>;
-  }
-  const q = coords?.lat ? `${coords.lat},${coords.lng}` : query || 'Chennai';
-  const src = `https://maps.google.com/maps?q=${encodeURIComponent(q)}&t=m&z=13&ie=UTF8&iwloc=&output=embed`;
-  return React.createElement('iframe', {
-    title: 'Hospital location',
-    src,
-    style: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 0, filter: 'saturate(0.55) contrast(0.96)' },
-    loading: 'lazy',
-    referrerPolicy: 'no-referrer-when-downgrade',
-  });
+function NearbyColumn({ data, dots, filter, onFilter, selectedRef, onSelect, compact }) {
+  const counts = useMemo(() => countByGroup(data?.nearby, BLOOD_GROUPS), [data]);
+  const listed = useMemo(() => sortDots(dots).slice(0, LISTED), [dots]);
+  return (
+    <View style={{ flex: compact ? undefined : 1, minHeight: 0 }}>
+      <View style={{ padding: 16, paddingBottom: 12 }}>
+        <Label>CAN DONATE NOW, BY BLOOD GROUP</Label>
+        <View style={s.groupGrid}>
+          {counts.map(({ group, ready, total }) => {
+            const active = filter === group;
+            return (
+              <Pressable key={group} onPress={() => onFilter(active ? null : group)} accessibilityRole="button"
+                accessibilityState={{ selected: active }} accessibilityLabel={`${bg(group)}: ${ready} of ${total} donors can donate now`}
+                style={({ hovered }) => [s.groupCell, hovered && { borderColor: color.faint }, active && s.groupCellActive]}>
+                <Text style={s.groupName}>{bg(group)}</Text>
+                <Text style={s.small}><Text style={{ fontWeight: '700', color: color.text }}>{ready}</Text> of {total}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      <View style={s.leftDivider} />
+      <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}>
+        <Label>{filter === ALL_GROUPS ? 'DONORS' : `${bg(filter)} DONORS`} WITHIN {data?.radius_km ?? 10} KM · {dots.length}</Label>
+      </View>
+      <ScrollView style={{ flex: 1, maxHeight: compact ? 320 : undefined }}>
+        {listed.map((d) => {
+          const can = eligibility(d);
+          return (
+            <Pressable key={d.ref} onPress={() => onSelect({ ref: d.ref })} accessibilityRole="button" accessibilityState={{ selected: d.ref === selectedRef }}
+              style={({ hovered }) => [s.donorRow, d.ref === selectedRef && { backgroundColor: color.selected }, hovered && d.ref !== selectedRef && { backgroundColor: color.surface2 }]}>
+              <Text style={s.rowGroup}>{bg(d.blood_group)}</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[s.donorName, { color: toneText[can.tone] }]} numberOfLines={1}>{can.label}</Text>
+                <Text style={s.small}>about {d.distance_km.toFixed(1)} km</Text>
+              </View>
+            </Pressable>
+          );
+        })}
+        {data && !listed.length ? <Text style={[s.small, { padding: 16 }]}>No donors here yet.</Text> : null}
+        {dots.length > listed.length ? <Text style={[s.small, { padding: 16 }]}>The {listed.length} closest are listed. The map shows all {dots.length}.</Text> : null}
+      </ScrollView>
+    </View>
+  );
 }
 
-function MapOverlay({ em, store, donors }) {
-  const bands = BANDS.map((band, i) => {
-    const min = i === 0 ? 0 : BANDS[i - 1].max;
-    const inBand = donors.filter((d) => d.distance != null && d.distance >= min && d.distance < band.max);
-    return { ...band, total: inBand.length, parts: GROUPS.map((g) => ({ ...g, n: inBand.filter((d) => g.match(d.status)).length })) };
-  });
-  const peak = Math.max(1, ...bands.map((b) => b.total));
-  const sm = summarize(em);
+// ── Centre: what sits on top of the map ──────────────────────────
 
+function MapOverlay({ request, store, data, dots, shown, called, onFilter, error }) {
+  const sm = request ? summarize(request) : null;
+  const ready = dots.filter((d) => d.state === 'ready').length;
   return (
     <>
       <View style={s.topOverlay} pointerEvents="box-none">
         <View style={s.hospitalCard}>
-          <View style={s.hospitalMark}><Text style={s.hospitalPlus}>+</Text></View>
           <View style={{ minWidth: 0 }}>
             <Text style={s.hospitalName} numberOfLines={1}>{store.profile.name || 'Hospital'}</Text>
-            <Text style={s.small} numberOfLines={1}>{em.address || store.profile.location || 'Requesting facility'} · 10 km search radius</Text>
+            <Text style={s.small} numberOfLines={1}>{request?.address || store.profile.location || ''} · {data.radius_km} km around you</Text>
           </View>
         </View>
-        <View style={s.counts}>
-          <CountCell n={sm.live} label="Contacting" tone="blue" />
-          <CountCell n={sm.accepted} label="Confirmed" tone="green" />
-          <CountCell n={donors.length} label="In range" />
+        <View style={{ gap: 8, alignItems: 'flex-end' }}>
+          <View style={s.counts}>
+            {request ? (
+              <>
+                <CountCell n={sm.live} label="Calling" tone="blue" />
+                <CountCell n={sm.accepted} label="Said yes" tone="green" />
+              </>
+            ) : null}
+            <CountCell n={ready} label={request ? 'More can donate' : 'Can donate now'} />
+          </View>
+          {called ? (
+            <Segmented style={s.floating} value={shown === ALL_GROUPS ? ALL_GROUPS : 'called'} onChange={(v) => onFilter(v === ALL_GROUPS ? ALL_GROUPS : null)}
+              options={[{ value: 'called', label: `${bg(request.bloodGroup)} only` }, { value: ALL_GROUPS, label: 'All groups' }]} />
+          ) : null}
         </View>
       </View>
 
-      <View style={s.bandsCard}>
-        <View style={[s.row, { justifyContent: 'space-between', marginBottom: 12 }]}>
-          <Label>DONORS BY DISTANCE</Label>
-          <View style={[s.row, { gap: 12 }]}>
-            {GROUPS.map((g) => (
-              <View key={g.key} style={[s.row, { gap: 6 }]}>
-                <View style={[s.legendDot, { backgroundColor: toneColor[g.tone] }]} />
-                <Text style={s.small}>{g.label}</Text>
-              </View>
-            ))}
-          </View>
+      <View style={s.legend} pointerEvents="none">
+        <View style={s.legendItems}>
+          <LegendDot style={{ backgroundColor: color.primary, borderColor: color.surface }} label={`Called first (closest ${data.calls_per_request} of a group)`} />
+          <LegendDot style={{ backgroundColor: color.surface, borderColor: color.text2 }} label="Can donate now" />
+          <LegendDot style={{ backgroundColor: color.amber, borderColor: color.surface }} label="Recovering" />
+          <LegendDot style={{ backgroundColor: color.slateLight, borderColor: color.surface }} label="Not taking calls" />
+          {request ? (
+            <>
+              <LegendDot round style={{ backgroundColor: color.blueText, borderColor: color.surface }} label="Calling" />
+              <LegendDot round style={{ backgroundColor: color.greenText, borderColor: color.surface }} label="Said yes" />
+              <LegendDot round style={{ backgroundColor: color.muted, borderColor: color.surface }} label="No answer or no" />
+            </>
+          ) : null}
         </View>
-        {bands.map((band) => (
-          <View key={band.key} style={[s.row, { gap: 12, marginBottom: 9 }]}>
-            <Text style={s.bandLabel}>{band.label}</Text>
-            <View style={s.bandTrack}>
-              {band.parts.map((p) => p.n > 0 && (
-                <View key={p.key} style={{ width: `${(p.n / peak) * 100}%`, height: 12, backgroundColor: toneColor[p.tone], opacity: p.key === 'unavailable' ? 0.45 : 1 }} />
-              ))}
-            </View>
-            <Text style={s.bandN}>{band.total}</Text>
-          </View>
-        ))}
-        <Text style={[s.small, { marginTop: 4 }]}>
-          Nearest confirmed donor: {(() => {
-            const c = donors.find((d) => GROUPS[0].match(d.status));
-            return c ? `${c.name}, ${c.distance?.toFixed(1)} km${c.eta != null ? `, ETA ${c.eta} min` : ''}` : 'none yet';
-          })()}
+        <Text style={[s.small, { marginTop: 8 }]}>
+          Donors are placed within about 1 km of where they are. A donor on the way who shares their trip is shown exactly.
+          {data.truncated ? ` Only the closest ${data.nearby.length} donors are shown.` : ''}
         </Text>
+        {error ? <Text style={[s.small, { marginTop: 4, color: color.amberText }]}>Could not refresh: {error}</Text> : null}
       </View>
     </>
+  );
+}
+
+function LegendDot({ style, label, round = false }) {
+  return (
+    <View style={[s.row, { gap: 6 }]}>
+      <View style={[{ width: round ? 12 : 16, height: 12, borderRadius: 6, borderWidth: 1.5 }, style]} />
+      <Text style={s.small}>{label}</Text>
+    </View>
   );
 }
 
@@ -222,19 +293,53 @@ function CountCell({ n, label, tone }) {
 
 // ── Right: selected donor ────────────────────────────────────────
 
-function DonorDetail({ em, donor, compact }) {
-  if (!donor) {
-    return (
-      <View style={[s.right, compact && { width: '100%', borderLeftWidth: 0 }]}>
-        <EmptyState title="Select a donor" body="Pick anyone from the list to see their status and call history." />
+// Rings one donor through HaemNet. Staff never see the number.
+function CallButton({ allowed, note, onCall }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(null);
+  const press = async () => {
+    setBusy(true); setProblem(null);
+    try { await onCall(); } catch (e) { setProblem(e.message); }
+    setBusy(false);
+  };
+  const message = problem || note;
+  return (
+    <View style={{ gap: 8 }}>
+      <Button onPress={press} disabled={!allowed || busy}>{busy ? 'Placing the call…' : 'Call this donor'}</Button>
+      {message ? <Text style={[s.small, { lineHeight: 17 }, problem && { color: color.redText }]} accessibilityRole={problem ? 'alert' : undefined}>{message}</Text>
+        : <Text style={[s.small, { lineHeight: 17 }]}>HaemNet calls them in their own language. Their number stays hidden.</Text>}
+    </View>
+  );
+}
+
+function DotDetail({ dot, request, onCall }) {
+  const can = eligibility(dot);
+  const { allowed, note } = dotCall(dot, request);
+  return (
+    <View style={{ padding: 20, gap: 20 }}>
+      <View>
+        <Label>DONOR NEARBY</Label>
+        <Text style={s.detailName}>{bg(dot.blood_group)} donor</Text>
+        <Text style={[s.small, { marginTop: 4 }]}>Their name is shown once they are part of a request.</Text>
       </View>
-    );
-  }
+      <View style={{ gap: 11 }}>
+        <Fact label="Eligibility" value={can.label} tone={can.tone} />
+        <Fact label="Distance" value={`About ${dot.distance_km.toFixed(1)} km`} />
+        {dot.called_first ? <Fact label={`If you request ${bg(dot.blood_group)}`} value="Called in the first round" /> : null}
+      </View>
+      <CallButton allowed={allowed} note={note} onCall={() => onCall({ ref: dot.ref })} />
+    </View>
+  );
+}
+
+function DonorDetail({ em, donor, row, onCall }) {
   const meta = STATUS[donor.status] || { tone: 'muted', label: donor.status };
+  const can = row ? eligibility(row) : null;
+  const sharing = Boolean(donor.live || row?.live_at);
   const history = em.events.filter((ev) => ev.donorId === donor.id || (ev.donorIds || []).includes(donor.id)).slice(0, 8);
 
   return (
-    <View style={[s.right, compact && { width: '100%', borderLeftWidth: 0 }]}>
+    <View style={{ flex: 1, minHeight: 0 }}>
       <View style={{ padding: 20 }}>
         <View style={[s.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -271,9 +376,16 @@ function DonorDetail({ em, donor, compact }) {
       <View style={{ padding: 20, gap: 11, borderBottomWidth: 1, borderBottomColor: color.borderSoft }}>
         <Fact label="Contact method" value={donor.status === 'en_route' && !history.some((h) => h.kind === 'call') ? 'App or AI voice' : 'AI voice call'} />
         <Fact label="Language" value={donor.language ? donor.language[0].toUpperCase() + donor.language.slice(1) : '—'} />
-        <Fact label="Eligibility" value="Passed 56-day check" tone="green" />
+        {can ? <Fact label="Eligibility" value={can.label} tone={can.tone} /> : null}
+        <Fact label="Location" value={donor.arrived ? 'Arrived' : sharing ? 'Live, shared by the donor' : 'Within about 1 km'} tone={sharing || donor.arrived ? 'green' : undefined} />
         <Fact label="Matched to" value={`${bg(em.bloodGroup)} · ${em.units} unit${em.units > 1 ? 's' : ''}`} />
       </View>
+
+      {row && !em.closed ? (
+        <View style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: color.borderSoft }}>
+          <CallButton key={donor.id} allowed={row.can_call} note={row.call_note} onCall={() => onCall({ donor_id: donor.id })} />
+        </View>
+      ) : null}
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20 }}>
         <Label>CALL HISTORY</Label>
@@ -328,24 +440,25 @@ const s = StyleSheet.create({
   emUrgency: { fontFamily: font.body, fontSize: 10.5, fontWeight: '700', letterSpacing: 0.6 },
   emMeta: { fontFamily: font.body, fontSize: 11.5, color: color.text2, marginTop: 6 },
   emStat: { fontFamily: font.body, fontSize: 11.5, fontWeight: '600' },
+  groupGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 11 },
+  groupCell: { width: '22.5%', alignItems: 'center', paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: color.border },
+  groupCellActive: { borderColor: color.primary, backgroundColor: color.selected },
+  groupName: { fontFamily: font.display, fontSize: 15, fontWeight: '700', color: color.text },
+  rowGroup: { fontFamily: font.display, fontSize: 14, fontWeight: '700', color: color.text, width: 36 },
   donorRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
   donorName: { fontFamily: font.body, fontSize: 12.5, fontWeight: '600', color: color.text },
   tag: { fontFamily: font.body, fontSize: 9.5, fontWeight: '600', letterSpacing: 0.4 },
 
-  mapCol: { flex: 1, position: 'relative', backgroundColor: color.track, minWidth: 0 },
-  mapFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  mapCol: { position: 'relative', backgroundColor: color.track, minWidth: 0 },
+  mapMessage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  floating: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.border, ...shadow },
+  legend: { position: 'absolute', left: 16, bottom: 16, maxWidth: 470, backgroundColor: color.surface, borderRadius: 10, borderWidth: 1, borderColor: color.border, paddingVertical: 11, paddingHorizontal: 14, ...shadow },
+  legendItems: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 7 },
   topOverlay: { position: 'absolute', top: 16, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
   hospitalCard: { flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: color.surface, borderRadius: 10, borderWidth: 1, borderColor: color.border, paddingVertical: 10, paddingHorizontal: 13, maxWidth: 380, ...shadow },
-  hospitalMark: { width: 30, height: 30, borderRadius: 8, backgroundColor: color.red, alignItems: 'center', justifyContent: 'center' },
-  hospitalPlus: { color: '#FFFFFF', fontSize: 20, fontWeight: '700', lineHeight: 22 },
   hospitalName: { fontFamily: font.display, fontSize: 14, fontWeight: '600', color: color.text },
   counts: { flexDirection: 'row', backgroundColor: color.surface, borderRadius: 10, borderWidth: 1, borderColor: color.border, overflow: 'hidden', ...shadow },
   countCell: { paddingVertical: 9, paddingHorizontal: 15, alignItems: 'center', borderRightWidth: 1, borderRightColor: color.borderSoft },
-  bandsCard: { position: 'absolute', left: 16, right: 16, bottom: 16, backgroundColor: color.surface, borderRadius: 11, borderWidth: 1, borderColor: color.border, padding: 16, maxWidth: 560, ...shadow },
-  legendDot: { width: 9, height: 9, borderRadius: 5 },
-  bandLabel: { fontFamily: font.body, fontSize: 12, color: color.text2, width: 56 },
-  bandTrack: { flex: 1, flexDirection: 'row', height: 12, borderRadius: 3, overflow: 'hidden', backgroundColor: color.track },
-  bandN: { fontFamily: font.display, fontSize: 13, fontWeight: '700', color: color.text, width: 24, textAlign: 'right' },
 
   right: { width: 336, backgroundColor: color.surface, borderLeftWidth: 1, borderLeftColor: color.border },
   detailName: { fontFamily: font.display, fontSize: 19, fontWeight: '600', color: color.text, marginTop: 7 },

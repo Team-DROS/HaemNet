@@ -300,10 +300,12 @@ def _reset_call_retries():
 
 @pytest.fixture(autouse=True)
 def _reset_map_limits():
-    from backend.api import donor_map
+    from backend.api import donor_map, donor_trips
     from backend.services import manual_call
 
     donor_map._map_reads.clear()
+    donor_trips._position_reports.clear()
+    donor_trips._location_updates.clear()
     manual_call.reset_for_tests()
 
 

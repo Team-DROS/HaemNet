@@ -23,6 +23,7 @@ from backend.api.callbacks import router as callback_router
 from backend.api.contact import router as contact_router
 from backend.api.dispatches import router as dispatches_router
 from backend.api.donor_map import router as donor_map_router
+from backend.api.donor_trips import router as donor_trips_router
 from backend.api.donors import router as donors_router
 from backend.api.errors import register_error_handlers
 from backend.api.health import router as health_router
@@ -170,6 +171,7 @@ def create_app() -> FastAPI:
         dispatches_router,
         donors_router,
         donor_map_router,
+        donor_trips_router,
         ws_router,
         callback_router,
         auth_router,

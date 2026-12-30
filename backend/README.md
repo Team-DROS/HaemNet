@@ -28,7 +28,7 @@ dispatch store.
 
 Recruitment supports individual groups plus `All positive` and
 `All negative`, expanded by `services/blood_groups.py`. Each group search
-applies a default 10 km radius and 56-day cooldown. This recruits donors;
+applies a default 10 km radius and a recovery period (90 days for men, 120 otherwise). This recruits donors;
 it does not perform clinical compatibility testing.
 
 ## Voice interpretation and rollback
